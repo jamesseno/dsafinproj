@@ -271,7 +271,7 @@ SELECTED = '#294c3c'
 FONT = 'TkFixedFont'
 PAGES = (
     'Overview', 'Visitor records', 'Safe unit roster', 'Stairwell queue',
-    'Search comparison', 'Sorting laboratory', 'Speed benchmark',
+    'Search comparison', 'Sorting laboratory', 'Speed benchmark', 'Anomaly Symptoms',
 )
 CREDITS = (
     ('James Seno', 'CSV dataset generator and array loader'),
@@ -518,6 +518,123 @@ class TitleScreen(tk.Canvas):
             self.update_scan()
 
 
+SYMPTOMS = (
+    ('Teeth', 'Reflective enamel', 'In the Condo 304 story, the dental camera flags rows that reflect the inspection light as a single strip.'),
+    ('Hands', 'Uneven thermal return', 'The palm scanner flags fingertips that stay cold while the rest of the hand warms up.'),
+    ('Eyes', 'Persistent iris glow', 'The inspection camera flags an iris that stays bright after the corridor lamp dims.'),
+    ('Armpits', 'Localized cold patch', 'The thermal camera flags a cold patch under the arm with a sharp boundary.'),
+    ('Aura Cam', 'Broken outline', 'The aura camera flags a second outline that drifts out of sync with the visitor.'),
+    ('Ears', 'Missing echo', 'The contactless echo sensor flags a return signal that cuts out near the ear.'),
+)
+
+
+class SymptomIllustration(tk.Canvas):
+    """An original set of fictional inspection-camera illustrations."""
+
+    def __init__(self, parent, subject, **kwargs):
+        super().__init__(parent, background='#13261f', highlightthickness=0, **kwargs)
+        self.subject = subject
+        self.bind('<Configure>', self.paint)
+
+    def points(self, coordinates):
+        width, height = self.winfo_width(), self.winfo_height()
+        return [value * (width if i % 2 == 0 else height)
+                for i, value in enumerate(coordinates)]
+
+    def shape(self, color, *coordinates):
+        self.create_polygon(*self.points(coordinates), fill=color, smooth=True,
+                            splinesteps=18)
+
+    def oval(self, color, *coordinates):
+        self.create_oval(*self.points(coordinates), fill=color, outline='')
+
+    def stroke(self, color, width, *coordinates):
+        self.create_line(*self.points(coordinates), fill=color, width=width,
+                         smooth=True, capstyle='round')
+
+    def paint(self, _event):
+        self.delete('all')
+        self.oval('#1d342d', .08, -.45, .98, 1.45)
+        self.oval('#29433a', .22, -.19, .87, 1.19)
+        illustrations = {
+            'Teeth': self.teeth, 'Hands': self.hands, 'Eyes': self.eyes,
+            'Armpits': self.armpits, 'Aura Cam': self.aura, 'Ears': self.ears,
+        }
+        illustrations[self.subject]()
+        width, height = self.winfo_width(), self.winfo_height()
+        for y in range(3, height, 5):
+            self.create_line(0, y, width, y, fill='#15251e', stipple='gray25')
+        rng = random.Random(self.subject)
+        for _ in range(100):
+            x, y = rng.randrange(width), rng.randrange(height)
+            color = rng.choice(('#4a6157', '#58736b', '#162922'))
+            self.create_line(x, y, x + rng.randrange(1, 5), y, fill=color)
+        for x in (.06, .94):
+            for y in (.13, .87):
+                dx, dy = (.05 if x < .5 else -.05), (.08 if y < .5 else -.08)
+                self.stroke('#86a595', 1, x, y + dy, x, y, x + dx, y)
+
+    def teeth(self):
+        self.shape('#527267', .07, .54, .25, .28, .46, .43, .53, .39,
+                   .77, .28, .94, .48, .74, .74, .52, .84, .28, .73)
+        self.shape('#0b1714', .15, .49, .34, .43, .51, .48, .67, .42,
+                   .87, .49, .71, .68, .51, .76, .31, .68)
+        for index in range(10):
+            x = .25 + .052 * index
+            y = .46 + .06 * (1 - abs(index - 4.5) / 4.5)
+            self.shape('#bab697', x, y, x + .051, y, x + .044, y + .13,
+                       x + .008, y + .14)
+        self.stroke('#e9dfba', 2, .27, .49, .49, .55, .73, .48)
+
+    def hands(self):
+        scale = max(2, round(self.winfo_height() * .062))
+        for center, direction in ((.31, 1), (.69, -1)):
+            self.oval('#567a6e', center-.09, .48, center+.09, .79)
+            self.stroke('#567a6e', scale + 3, center, .73, center + .03 * direction, .91)
+            for offset, tip in ((-.065, .32), (-.023, .19), (.022, .17), (.061, .25)):
+                x = center + direction * offset
+                self.stroke('#648980', scale, x, .6, x + direction * offset * .34, tip)
+                self.oval('#a0baab', x + direction * offset * .34 - .018, tip-.02,
+                          x + direction * offset * .34 + .018, tip+.048)
+            self.stroke('#648980', scale, center + .05 * direction, .66,
+                        center + .14 * direction, .50)
+
+    def eyes(self):
+        self.shape('#4b6e63', .10, .53, .31, .23, .52, .19, .73, .24,
+                   .92, .52, .74, .73, .51, .77, .29, .72)
+        self.shape('#d3a9ad', .17, .53, .34, .32, .52, .29,
+                   .73, .36, .86, .51, .67, .65, .47, .68, .29, .63)
+        self.oval('#2a5249', .40, .30, .63, .67)
+        self.oval('#78b593', .418, .337, .611, .63)
+        self.oval('#0c1b16', .468, .403, .556, .57)
+        self.oval('#e4ecd3', .46, .38, .493, .431)
+
+    def armpits(self):
+        self.shape('#688a81', .29, 1, .32, .73, .24, .51, .29, .21, .39, .07,
+                   .46, .32, .61, .38, .73, .56, .75, 1)
+        self.shape('#284d50', .34, .27, .43, .43, .57, .48, .52, .62,
+                   .41, .62, .35, .51)
+        for x, y in ((.42, .43), (.48, .48), (.45, .53), (.52, .55), (.39, .49)):
+            self.oval('#85adac', x-.013, y-.022, x+.013, y+.022)
+
+    def aura(self):
+        self.stroke('#374f75', 15, .25, .93, .18, .58, .32, .28, .58, .13, .79, .48, .77, .89)
+        self.stroke('#6380a0', 3, .29, .91, .22, .55, .40, .24, .58, .15, .74, .51, .72, .9)
+        self.shape('#b78391', .30, .91, .32, .63, .38, .43, .61, .39, .69, .62, .71, .91)
+        self.oval('#cf9da8', .415, .19, .575, .48)
+        self.stroke('#e5b6ac', 8, .34, .65, .53, .66, .67, .64)
+        self.stroke('#7486a2', 5, .32, .76, .51, .77, .69, .75)
+
+    def ears(self):
+        self.shape('#658b82', .53, .15, .67, .18, .72, .36, .63, .60,
+                   .60, .81, .48, .87, .34, .72, .29, .46, .34, .24)
+        self.stroke('#9db8a4', 4, .42, .69, .34, .49, .38, .30,
+                    .50, .22, .63, .30, .63, .43)
+        self.shape('#172f29', .57, .33, .60, .45, .49, .55, .50, .74,
+                   .41, .71, .40, .56, .47, .46, .48, .34)
+        self.stroke('#588378', 2, .75, .45, .80, .45, .82, .39, .85, .51, .89, .45)
+
+
 class ScreeningApp(tk.Tk):
     def __init__(self, records=None):
         super().__init__()
@@ -650,7 +767,7 @@ class ScreeningApp(tk.Tk):
             button.configure(bg=SELECTED if name == page else PANEL, fg=GREEN if name == page else FG)
         pages = dict(zip(PAGES, (self.overview, self.visitors, self.roster_page,
                                  self.queue_page, self.search_page, self.sort_page,
-                                 self.benchmark_page)))
+                                 self.benchmark_page, self.symptoms_page)))
         pages[page]()
         self.toggle_motion()
         if self.motion.get():
@@ -693,13 +810,16 @@ class ScreeningApp(tk.Tk):
         self.label(self.content, subtitle, MUTED, 10, wraplength=600,
                    justify='left').pack(anchor='w', pady=(4, 12))
 
-    def show_dialog(self, title, lines):
+    def show_dialog(self, title, lines, illustration=None):
         if self.dialog is not None and self.dialog.winfo_exists():
             self.dialog.destroy()
         self.dialog = dialog = tk.Toplevel(self, bg=PANEL, padx=22, pady=18)
         dialog.title(title)
         dialog.transient(self)
         self.label(dialog, title, RED, 18, True).pack(anchor='w', pady=(0, 10))
+        if illustration is not None:
+            SymptomIllustration(dialog, illustration, width=400, height=160).pack(
+                fill='x', pady=(0, 10))
         for line in lines:
             self.label(dialog, line, wraplength=410, justify='left').pack(anchor='w', pady=3)
         close = self.button(dialog, 'Close', dialog.destroy)
@@ -707,6 +827,28 @@ class ScreeningApp(tk.Tk):
         dialog.bind('<Escape>', lambda _event: dialog.destroy())
         dialog.grab_set()
         close.focus_set()
+
+    def symptoms_page(self):
+        self.heading('Anomaly Symptoms', 'Fictional field guide · Select an image to inspect the camera evidence.')
+        gallery = tk.Frame(self.content, bg=BG)
+        gallery.pack(fill='both', expand=True)
+        for column in range(3):
+            gallery.columnconfigure(column, weight=1, uniform='symptom')
+        for row in range(2):
+            gallery.rowconfigure(row, weight=1, uniform='symptom')
+
+        for index, (name, signal, description) in enumerate(SYMPTOMS):
+            card = tk.Frame(gallery, bg=PANEL, highlightthickness=1, highlightbackground=EDGE)
+            card.grid(row=index // 3, column=index % 3, sticky='nsew', padx=5, pady=5)
+            button = self.button(card, name,
+                                 lambda n=name, s=signal, d=description:
+                                 self.show_dialog(n, (s, d), illustration=n))
+            button.configure(anchor='w')
+            button.bind('<Return>', lambda _event, control=button: control.invoke())
+            button.pack(side='bottom', fill='x')
+            photo = SymptomIllustration(card, name, width=140, height=85, cursor='hand2')
+            photo.pack(fill='both', expand=True)
+            photo.bind('<Button-1>', lambda _event, control=button: control.invoke())
 
     def show_credits(self):
         self.show_dialog('Programmer credits', ['Data Structures and Algorithms · 2BSIT-2',

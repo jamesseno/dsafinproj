@@ -12,6 +12,8 @@ from CondoScreening import (
     CREDITS,
     PAGES,
     ScreeningApp,
+    SYMPTOMS,
+    SymptomIllustration,
     binary_search_by_id,
     generate_csv_dataset,
     generate_synthetic_records,
@@ -159,6 +161,22 @@ class AppTests(unittest.TestCase):
         self.app.after(120, self.app.quit)
         self.app.mainloop()
         self.assertEqual(title.tick, tick)
+
+    def test_anomaly_symptoms_gallery_opens_all_examples(self):
+        self.page('Anomaly Symptoms')
+        gallery = [widget for widget in self.widgets(self.app.content)
+                   if isinstance(widget, SymptomIllustration)]
+        self.assertEqual([image.subject for image in gallery], [entry[0] for entry in SYMPTOMS])
+        for image, (name, signal, _) in zip(gallery, SYMPTOMS):
+            self.assertTrue(image.find_all())
+            image.event_generate('<Button-1>', x=10, y=10)
+            self.app.update()
+            dialog = self.app.dialog
+            self.assertEqual(dialog.title(), name)
+            self.assertTrue(any(isinstance(widget, tk.Label) and widget['text'] == signal
+                                for widget in self.widgets(dialog)))
+            self.click('Close', dialog)
+        self.page('Overview')
 
     def fail_on_callback_error(self, _kind, error, traceback):
         raise error.with_traceback(traceback)
