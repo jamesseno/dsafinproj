@@ -1,3 +1,4 @@
+import csv
 import random
 import tempfile
 import time
@@ -5,6 +6,7 @@ import tkinter as tk
 import unittest
 from pathlib import Path
 from tkinter import ttk
+from unittest.mock import patch
 
 from CondoScreening import (
     CREDITS,
@@ -16,6 +18,7 @@ from CondoScreening import (
     linear_search_by_id,
     load_records_to_array,
     merge_sort_by_threat,
+    run_speed_benchmarks,
     search_by_name_string,
     selection_sort_by_threat,
 )
@@ -65,6 +68,27 @@ class AlgorithmTests(unittest.TestCase):
             self.assertCountEqual(result, records)
             self.assertEqual(records, original)
             self.assertEqual(sort([]), [])
+
+
+    def test_benchmark_uses_full_matching_inputs_at_each_size(self):
+        def efficient_reference(records):
+            return sorted(records, key=lambda record: record.suspicion_score)
+
+        with patch('CondoScreening.selection_sort_by_threat', side_effect=efficient_reference) as selection:
+            with patch('CondoScreening.merge_sort_by_threat', side_effect=efficient_reference) as merge:
+                progress = []
+                results = run_speed_benchmarks(progress.append)
+        self.assertEqual(results, progress)
+        self.assertEqual([row[0] for row in results], [1000, 10000, 100000])
+        for row, selection_call, merge_call in zip(results, selection.call_args_list, merge.call_args_list):
+            self.assertIs(selection_call.args[0], merge_call.args[0])
+            self.assertEqual(len(selection_call.args[0]), row[0])
+            self.assertEqual(row[3], 'Measured directly')
+
+    def test_benchmark_rejects_incorrect_sort(self):
+        with patch('CondoScreening.selection_sort_by_threat', return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, 'Incorrect sort output'):
+                run_speed_benchmarks()
 
 
 class AppTests(unittest.TestCase):
@@ -124,9 +148,11 @@ class AppTests(unittest.TestCase):
         self.page('Visitor records')
         app = self.app
         self.assertEqual(len(self.rows(app.visitor_tree)), 1000)
-        app.query.set('James Seno')
+        self.assertEqual(self.rows(app.visitor_tree)[0][:3], ('0', '1001', 'James Seno'))
+        app.query.set('  mOLina ')
         self.click('Search')
-        self.assertEqual(len(self.rows(app.visitor_tree)), 1)
+        self.assertEqual([row[:3] for row in self.rows(app.visitor_tree)],
+                         [('1', '1002', 'Izer Molina')])
         app.filter_status.set('SUSPECT')
         self.assertEqual(self.rows(app.visitor_tree), [])
         self.click('Reset')
@@ -212,20 +238,64 @@ class AppTests(unittest.TestCase):
         self.page('Sorting laboratory')
         self.assertEqual([int(row[3]) for row in self.rows(app.sort_tree)], scores[::-1])
 
+    def test_dataset_export_preserves_all_records_even_with_filter(self):
+        self.page('Visitor records')
+        self.app.query.set('James Seno')
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / 'data.csv'
+            with patch('CondoScreening.filedialog.asksaveasfilename', return_value=str(destination)):
+                self.click('Save dataset CSV')
+            expected = Path(directory) / 'expected.csv'
+            generate_csv_dataset(expected)
+            self.assertEqual(destination.read_bytes(), expected.read_bytes())
+            with patch('CondoScreening.filedialog.asksaveasfilename', return_value=''):
+                self.click('Save dataset CSV')
+            self.assertEqual(destination.read_bytes(), expected.read_bytes())
+
     def test_benchmark_finishes_while_navigating(self):
-        self.page('Speed benchmark')
-        self.click('Run benchmark')
-        self.assertTrue(self.app.busy)
-        self.assertEqual(self.app.bench_button['state'], 'disabled')
-        self.page('Overview')
-        deadline = time.monotonic() + 30
-        while self.app.busy and time.monotonic() < deadline:
-            self.app.update()
-            time.sleep(0.02)
+        sample = [(n, 20.0, 2.0, 'Measured directly') for n in (1000, 10000, 100000)]
+
+        def benchmark(on_result):
+            for row in sample:
+                on_result(row)
+            return sample
+
+        with patch('CondoScreening.run_speed_benchmarks', side_effect=benchmark):
+            self.page('Speed benchmark')
+            self.assertEqual(self.app.bench_export['state'], 'disabled')
+            self.click('Run benchmark')
+            self.assertTrue(self.app.busy)
+            self.assertEqual(self.app.bench_button['state'], 'disabled')
+            self.page('Overview')
+            deadline = time.monotonic() + 5
+            while self.app.busy and time.monotonic() < deadline:
+                self.app.update()
+                time.sleep(0.02)
         self.assertFalse(self.app.busy)
         self.page('Speed benchmark')
         rows = self.rows(self.app.bench_tree)
         self.assertEqual([row[0] for row in rows], ['1,000', '10,000', '100,000'])
-        self.assertEqual([row[3] for row in rows[:2]], ['Measured directly'] * 2)
-        self.assertTrue(rows[-1][3].startswith('Projected'))
+        self.assertEqual([row[3] for row in rows], ['Merge'] * 3)
+        self.assertEqual(self.app.bench_button['state'], 'normal')
+        self.assertEqual(self.app.bench_export['state'], 'normal')
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / 'benchmark.csv'
+            with patch('CondoScreening.filedialog.asksaveasfilename', return_value=str(destination)):
+                self.click('Save results CSV')
+            with destination.open(newline='', encoding='utf-8') as file:
+                exported = list(csv.DictReader(file))
+            self.assertEqual([int(row['records']) for row in exported], [1000, 10000, 100000])
+            self.assertEqual([row['measurement'] for row in exported], ['Measured directly'] * 3)
+
+    def test_benchmark_error_keeps_results_export_disabled(self):
+        self.page('Speed benchmark')
+        self.app.busy = True
+        self.app.events.put(('error', 'Test error'))
+        self.app.update()
+        deadline = time.monotonic() + 5
+        while self.app.busy and time.monotonic() < deadline:
+            self.app.update()
+            time.sleep(0.02)
+        self.assertIn('Test error', self.app.status.get())
+        self.assertEqual(self.app.bench_export['state'], 'disabled')
         self.assertEqual(self.app.bench_button['state'], 'normal')
