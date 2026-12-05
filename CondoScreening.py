@@ -370,6 +370,9 @@ class TitleScreen(tk.Canvas):
         self.scan_length = 44
         self.scan_result = None
         self.warm_subject = True
+        self.findings = {}
+        self.door_decision = None
+        self.checklist = None
         menu = tk.Frame(self, bg='#0b1715', padx=22, pady=20)
         app.label(menu, 'CONDO 416', '#e0e7d7', 45, True).pack(anchor='w')
         app.label(menu, 'QUARANTINE & ANOMALY SCREENING', '#a7beab', 11, True).pack(
@@ -434,7 +437,12 @@ class TitleScreen(tk.Canvas):
         if self.scan_ticks:
             return
         if self.scan_result is not None:
+            if self.door_decision is None:
+                self.open_checklist()
+                return
             self.warm_subject = not self.warm_subject
+        self.findings.clear()
+        self.door_decision = None
         self.scan_result = None
         if self.motion.get():
             self.scan_ticks = 1
@@ -446,7 +454,12 @@ class TitleScreen(tk.Canvas):
     def finish_scan(self):
         self.scan_ticks = 0
         self.scan_result = 'warm' if self.warm_subject else 'cold'
-        self.actions['Scan visitor'].configure(state='normal', text='Scan next visitor')
+        self.actions['Scan visitor'].configure(state='normal', text='Review checklist')
+        self.open_checklist()
+
+    def open_checklist(self):
+        if self.winfo_ismapped() and (self.checklist is None or not self.checklist.winfo_exists()):
+            self.checklist = InspectionChecklist(self)
 
     def update_scan(self):
         if self.lamp is None:
@@ -462,10 +475,15 @@ class TitleScreen(tk.Canvas):
             status = 'THERMAL SWEEP'
         elif self.scan_result == 'warm':
             color = '#ffca78'
-            status = 'WARM SIGNATURE\nHUMAN'
+            status = 'HUMAN VERIFIED\nVISITOR ADMITTED' if self.door_decision else 'WARM SIGNATURE\nINSPECTION REQUIRED'
         elif self.scan_result == 'cold':
             color = RED
-            status = 'NO HEAT RETURN\nANOMALY DETECTED'
+            if self.door_decision == 'locked':
+                status = 'ANOMALY DETECTED\nDOOR LOCKED'
+            elif len(self.findings) == len(INSPECTION_CHECKS):
+                status = 'ANOMALY DETECTED\nLOCK THE DOOR'
+            else:
+                status = 'NO HEAT RETURN\nINSPECTION REQUIRED'
             visitor_scene = self.anomaly_scene
         else:
             status = 'FIGURE DETECTED'
@@ -499,9 +517,10 @@ SYMPTOMS = (
 class SymptomIllustration(tk.Canvas):
     """An original set of fictional inspection-camera illustrations."""
 
-    def __init__(self, parent, subject, **kwargs):
+    def __init__(self, parent, subject, flagged=True, **kwargs):
         super().__init__(parent, background='#13261f', highlightthickness=0, **kwargs)
         self.subject = subject
+        self.flagged = flagged
         self.bind('<Configure>', self.paint)
 
     def points(self, coordinates):
@@ -552,7 +571,8 @@ class SymptomIllustration(tk.Canvas):
             y = .46 + .06 * (1 - abs(index - 4.5) / 4.5)
             self.shape('#bab697', x, y, x + .051, y, x + .044, y + .13,
                        x + .008, y + .14)
-        self.stroke('#e9dfba', 2, .27, .49, .49, .55, .73, .48)
+        if self.flagged:
+            self.stroke('#e9dfba', 2, .27, .49, .49, .55, .73, .48)
 
     def hands(self):
         scale = max(2, round(self.winfo_height() * .062))
@@ -562,7 +582,7 @@ class SymptomIllustration(tk.Canvas):
             for offset, tip in ((-.065, .32), (-.023, .19), (.022, .17), (.061, .25)):
                 x = center + direction * offset
                 self.stroke('#648980', scale, x, .6, x + direction * offset * .34, tip)
-                self.oval('#a0baab', x + direction * offset * .34 - .018, tip-.02,
+                self.oval('#a0baab' if self.flagged else '#648980', x + direction * offset * .34 - .018, tip-.02,
                           x + direction * offset * .34 + .018, tip+.048)
             self.stroke('#648980', scale, center + .05 * direction, .66,
                         center + .14 * direction, .50)
@@ -573,21 +593,25 @@ class SymptomIllustration(tk.Canvas):
         self.shape('#d3a9ad', .17, .53, .34, .32, .52, .29,
                    .73, .36, .86, .51, .67, .65, .47, .68, .29, .63)
         self.oval('#2a5249', .40, .30, .63, .67)
-        self.oval('#78b593', .418, .337, .611, .63)
+        self.oval('#78b593' if self.flagged else '#53685a', .418, .337, .611, .63)
         self.oval('#0c1b16', .468, .403, .556, .57)
         self.oval('#e4ecd3', .46, .38, .493, .431)
 
     def armpits(self):
         self.shape('#688a81', .29, 1, .32, .73, .24, .51, .29, .21, .39, .07,
                    .46, .32, .61, .38, .73, .56, .75, 1)
+        if not self.flagged:
+            return
         self.shape('#284d50', .34, .27, .43, .43, .57, .48, .52, .62,
                    .41, .62, .35, .51)
         for x, y in ((.42, .43), (.48, .48), (.45, .53), (.52, .55), (.39, .49)):
             self.oval('#85adac', x-.013, y-.022, x+.013, y+.022)
 
     def aura(self):
-        self.stroke('#374f75', 15, .25, .93, .18, .58, .32, .28, .58, .13, .79, .48, .77, .89)
-        self.stroke('#6380a0', 3, .29, .91, .22, .55, .40, .24, .58, .15, .74, .51, .72, .9)
+        self.stroke('#6380a0' if self.flagged else '#769d87', 3,
+                    .29, .91, .22, .55, .40, .24, .58, .15, .74, .51, .72, .9)
+        if self.flagged:
+            self.stroke('#374f75', 10, .25, .93, .18, .58, .32, .28, .58, .13, .79, .48, .77, .89)
         self.shape('#b78391', .30, .91, .32, .63, .38, .43, .61, .39, .69, .62, .71, .91)
         self.oval('#cf9da8', .415, .19, .575, .48)
         self.stroke('#e5b6ac', 8, .34, .65, .53, .66, .67, .64)
@@ -600,7 +624,137 @@ class SymptomIllustration(tk.Canvas):
                     .50, .22, .63, .30, .63, .43)
         self.shape('#172f29', .57, .33, .60, .45, .49, .55, .50, .74,
                    .41, .71, .40, .56, .47, .46, .48, .34)
-        self.stroke('#588378', 2, .75, .45, .80, .45, .82, .39, .85, .51, .89, .45)
+        signal = (.75, .45, .80, .45) if self.flagged else (.75, .45, .80, .45, .82, .39, .85, .51, .89, .45)
+        self.stroke('#588378', 2, *signal)
+
+
+INSPECTION_CHECKS = (
+    ('Eyes', 'Pupils react to the light.', 'The iris stays bright after the light dims.'),
+    ('Armpits', 'The clothed shoulder scan shows an even thermal return.',
+     'A distinct cold patch shows through the coat.'),
+    ('Hands', 'The fingertips and palms warm evenly.', 'The fingertips remain cold.'),
+    ('Ears', 'The echo returns without interruption.', 'The echo cuts out beside the ear.'),
+    ('Teeth', 'The light reflects off individual teeth.', 'The teeth reflect as a single strip.'),
+    ('Aura Cam', 'One steady outline surrounds the visitor.', 'A second outline drifts away from the visitor.'),
+)
+
+
+class InspectionChecklist(tk.Toplevel):
+    def __init__(self, title_screen):
+        app = title_screen.master
+        super().__init__(app, bg=PANEL, padx=18, pady=14)
+        self.session = title_screen
+        self.timer = None
+        self.title('Visitor inspection')
+        self.transient(app)
+        self.resizable(False, False)
+        self.bind('<Escape>', lambda _event: self.destroy())
+        app.label(self, 'Visitor inspection', GREEN, 18, True).pack(anchor='w')
+        thermal = 'Warm return' if title_screen.warm_subject else 'No heat return'
+        visitor = 'Visitor 01' if title_screen.warm_subject else 'Visitor 02'
+        app.label(self, f'{visitor} · {thermal}', MUTED).pack(anchor='w', pady=(0, 8))
+        source = title_screen.scene if title_screen.warm_subject else title_screen.anomaly_scene
+        self.visitor_frame = tk.PhotoImage(master=self, width=260, height=184)
+        self.tk.call(str(self.visitor_frame), 'copy', str(source), '-from', 998, 174, 1258, 358)
+        body = tk.Frame(self, bg=PANEL)
+        body.pack(fill='both')
+        checks = tk.Frame(body, bg=PANEL)
+        checks.pack(side='left', fill='y', padx=(0, 12))
+        self.controls = {}
+        for subject, _, _ in INSPECTION_CHECKS:
+            label = 'Scan aura' if subject == 'Aura Cam' else f'Inspect {subject.lower()}'
+            button = app.button(checks, label, lambda key=subject: self.inspect(key))
+            button.pack(fill='x', pady=2)
+            self.controls[subject] = button
+
+        self.evidence = tk.Frame(body, bg=BG, padx=10, pady=8, width=320, height=262)
+        self.evidence.pack(side='left', fill='both', expand=True)
+        self.evidence.pack_propagate(False)
+        self.progress = app.label(self, '', MUTED)
+        self.progress.pack(anchor='w', pady=(8, 0))
+        self.verdict = app.label(self, '', GREEN, 12, True)
+        self.verdict.pack(anchor='w', pady=(3, 5))
+        self.decision = app.button(self, '', self.apply_decision, accent=True)
+        self.render_evidence()
+        self.refresh()
+        self.grab_set()
+        self.controls['Eyes'].focus_set()
+
+    def inspect(self, subject):
+        if self.timer is not None:
+            return
+        if subject == 'Aura Cam' and subject not in self.session.findings and self.session.motion.get():
+            self.render_evidence()
+            app = self.session.master
+            app.label(self.evidence, 'Aura scanner acquiring a return…', GREEN, 10).pack(pady=18)
+            meter = ttk.Progressbar(self.evidence, maximum=8, length=230)
+            meter.pack()
+
+            def advance(step):
+                self.timer = None
+                meter.configure(value=step)
+                if step < 8 and self.session.motion.get():
+                    self.timer = self.after(65, advance, step + 1)
+                else:
+                    self.record_check(subject)
+
+            advance(1)
+        else:
+            self.record_check(subject)
+
+    def record_check(self, subject):
+        self.session.findings[subject] = not self.session.warm_subject
+        self.render_evidence(subject)
+        self.refresh()
+
+    def render_evidence(self, subject=None):
+        for child in self.evidence.winfo_children():
+            child.destroy()
+        if subject is None:
+            tk.Label(self.evidence, image=self.visitor_frame, bg=BG).pack(pady=(0, 8))
+            self.session.master.label(self.evidence, 'Choose a check to view the camera feed.',
+                                      MUTED, 10, wraplength=250, justify='left').pack(anchor='w')
+            return
+        flagged = self.session.findings[subject]
+        _, clear_reading, flagged_reading = next(check for check in INSPECTION_CHECKS if check[0] == subject)
+        app = self.session.master
+        app.label(self.evidence, subject, FG, 12, True).pack(anchor='w')
+        SymptomIllustration(self.evidence, subject, flagged=flagged, height=144).pack(fill='x', pady=5)
+        app.label(self.evidence, flagged_reading if flagged else clear_reading,
+                  RED if flagged else GREEN, 10, wraplength=275, justify='left').pack(anchor='w')
+
+    def refresh(self):
+        findings = self.session.findings
+        for subject, button in self.controls.items():
+            if subject in findings:
+                button.configure(text=f"{subject} · {'Flagged' if findings[subject] else 'Clear'}")
+        count = sum(findings.values())
+        size = len(INSPECTION_CHECKS)
+        self.progress.configure(text=f'{len(findings)}/{size} checks complete · {count} symptoms flagged')
+        if len(findings) != size:
+            return
+        if count:
+            self.verdict.configure(text='ANOMALY DETECTED · LOCK THE DOOR', fg=RED)
+            self.decision.configure(text='Lock the door', bg=RED)
+            self.session.update_scan()
+        else:
+            self.verdict.configure(text='HUMAN VERIFIED · ENTRY PERMITTED', fg=GREEN)
+            self.decision.configure(text='Let visitor in')
+        self.decision.pack(anchor='w')
+
+    def apply_decision(self):
+        if len(self.session.findings) != len(INSPECTION_CHECKS):
+            return
+        self.session.door_decision = 'locked' if any(self.session.findings.values()) else 'admitted'
+        self.session.actions['Scan visitor'].configure(text='Scan next visitor')
+        self.session.update_scan()
+        self.destroy()
+
+    def destroy(self):
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+            self.timer = None
+        super().destroy()
 
 
 class ScreeningApp(tk.Tk):

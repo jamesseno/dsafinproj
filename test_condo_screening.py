@@ -149,19 +149,53 @@ class AppTests(unittest.TestCase):
         self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.scene))
         self.assertEqual(scan['state'], 'normal')
 
+        warm = title.checklist
+        self.assertTrue(warm.winfo_exists())
+        self.assertFalse(warm.decision.winfo_manager())
+        warm.controls['Eyes'].invoke()
+        warm.destroy()
+        scan.invoke()
+        warm = title.checklist
+        self.assertEqual(title.findings, {'Eyes': False})
+        self.app.motion.set(False)
+        for control in warm.controls.values():
+            control.invoke()
+        self.assertEqual(warm.decision['text'], 'Let visitor in')
+        warm.decision.invoke()
+        self.assertEqual(title.door_decision, 'admitted')
+
+        self.app.motion.set(True)
         scan.invoke()
         self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.woman_scene))
         self.assertIsNone(title.scan_result)
         self.app.motion.set(False)
         self.app.toggle_motion()
         self.assertEqual(title.scan_result, 'cold')
-        self.assertIn('ANOMALY', title.itemcget(title.scan_label, 'text'))
         self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.anomaly_scene))
         self.assertEqual(title.itemcget(title.beam, 'state'), 'hidden')
+        cold = title.checklist
+        self.assertEqual(title.findings, {})
+        for name, control in cold.controls.items():
+            if name != 'Aura Cam':
+                control.invoke()
+        self.assertFalse(cold.decision.winfo_manager())
+        self.app.motion.set(True)
+        cold.controls['Aura Cam'].invoke()
+        self.assertNotIn('Aura Cam', title.findings)
+        self.app.after(750, self.app.quit)
+        self.app.mainloop()
+        self.assertTrue(title.findings['Aura Cam'])
+        self.assertIn('ANOMALY DETECTED', cold.verdict['text'])
+        self.assertIn('LOCK THE DOOR', title.itemcget(title.scan_label, 'text'))
+        self.assertEqual(cold.decision['text'], 'Lock the door')
+        cold.decision.invoke()
+        self.assertIn('DOOR LOCKED', title.itemcget(title.scan_label, 'text'))
+        self.app.motion.set(False)
 
         scan.invoke()
         self.assertEqual(title.scan_result, 'warm')
         self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.scene))
+        title.checklist.destroy()
         tick = title.tick
         self.app.after(120, self.app.quit)
         self.app.mainloop()
