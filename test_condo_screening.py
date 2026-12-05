@@ -146,7 +146,7 @@ class AppTests(unittest.TestCase):
         for _ in range(title.scan_length):
             title.advance()
         self.assertEqual(title.scan_result, 'warm')
-        self.assertEqual(title.itemcget(title.heat, 'state'), 'normal')
+        self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.scene))
         self.assertEqual(scan['state'], 'normal')
 
         scan.invoke()
@@ -154,11 +154,12 @@ class AppTests(unittest.TestCase):
         self.app.toggle_motion()
         self.assertEqual(title.scan_result, 'cold')
         self.assertIn('ANOMALY', title.itemcget(title.scan_label, 'text'))
-        self.assertEqual(title.itemcget(title.heat, 'state'), 'hidden')
+        self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.anomaly_scene))
         self.assertEqual(title.itemcget(title.beam, 'state'), 'hidden')
 
         scan.invoke()
         self.assertEqual(title.scan_result, 'warm')
+        self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.scene))
         tick = title.tick
         self.app.after(120, self.app.quit)
         self.app.mainloop()

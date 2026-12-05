@@ -358,8 +358,11 @@ class TitleScreen(tk.Canvas):
         super().__init__(app, bg='#0b1715', highlightthickness=0, takefocus=False)
         self.tick = 0
         self.lamp = None
-        asset = Path(__file__).resolve().parent / 'assets' / 'stairwell-visitor.png'
-        self.scene = tk.PhotoImage(master=self, file=str(asset), format='png')
+        assets = Path(__file__).resolve().parent / 'assets'
+        self.scene = tk.PhotoImage(master=self, file=str(assets / 'stairwell-visitor.png'),
+                                   format='png')
+        self.anomaly_scene = tk.PhotoImage(master=self, file=str(assets / 'stairwell-anomaly.png'),
+                                           format='png')
         self.motion = app.motion
         self.scan_ticks = 0
         self.scan_length = 44
@@ -398,7 +401,7 @@ class TitleScreen(tk.Canvas):
         # Keep the visitor anchored to the right and crop the lower hallway
         # on smaller windows. Camera overlays share the source image coordinates.
         image_x = w - self.scene.width()
-        self.create_image(w, 0, anchor='ne', image=self.scene, tags=('art',))
+        self.scene_frame = self.create_image(w, 0, anchor='ne', image=self.scene, tags=('art',))
         self.lamp = self.create_rectangle(image_x + 1181, 0, image_x + 1294, 108,
                                           fill='#15291f', stipple='gray50', outline='',
                                           state='hidden', tags=('art',))
@@ -413,16 +416,9 @@ class TitleScreen(tk.Canvas):
 
     def draw_subject(self, image_x, height):
         center = image_x + 1128
-        self.head = self.create_polygon(
-            center - 32, 236, center - 17, 221, center + 15, 222, center + 34, 240,
-            center + 32, 281, center + 13, 309, center - 10, 313, center - 28, 291,
-            smooth=True, stipple='gray50', outline='', state='hidden', tags=('art',))
-        self.heat = self.create_polygon(
-            center - 18, 252, center - 3, 244, center + 15, 250, center + 20, 266,
-            center + 7, 281, center - 6, 283, center - 18, 271,
-            smooth=True, stipple='gray50', outline='', state='hidden', tags=('art',))
         self.scan_box = (center - 58, 186, center + 59, 322)
-        self.create_rectangle(*self.scan_box, outline='#83a795', dash=(4, 4), tags=('art',))
+        self.reticle = self.create_rectangle(*self.scan_box, outline='#83a795',
+                                             dash=(4, 4), tags=('art',))
         self.beam = self.create_line(0, 0, 0, 0, width=2, fill=GREEN, tags=('art',))
         label_y = min(height - 30, 360)
         self.create_rectangle(center - 116, label_y - 22, center + 116, label_y + 22,
@@ -453,8 +449,7 @@ class TitleScreen(tk.Canvas):
         if self.lamp is None:
             return
         self.itemconfigure(self.beam, state='hidden')
-        self.itemconfigure(self.heat, state='hidden')
-        self.itemconfigure(self.head, state='hidden')
+        self.itemconfigure(self.scene_frame, image=self.scene)
         color = GREEN
         if self.scan_ticks:
             left, top, right, bottom = self.scan_box
@@ -465,14 +460,13 @@ class TitleScreen(tk.Canvas):
         elif self.scan_result == 'warm':
             color = '#ffca78'
             status = 'WARM SIGNATURE\nHUMAN'
-            self.itemconfigure(self.head, fill='#d77845', state='normal')
-            self.itemconfigure(self.heat, fill='#ffca78', state='normal')
         elif self.scan_result == 'cold':
-            color = '#a7d7ef'
-            status = 'COLD SIGNATURE\nANOMALY'
-            self.itemconfigure(self.head, fill='#547caa', state='normal')
+            color = RED
+            status = 'NO HEAT RETURN\nANOMALY DETECTED'
+            self.itemconfigure(self.scene_frame, image=self.anomaly_scene)
         else:
             status = 'FIGURE DETECTED'
+        self.itemconfigure(self.reticle, outline=color)
         self.itemconfigure(self.scan_label, text=status, fill=color)
 
     def advance(self):
