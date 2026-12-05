@@ -12,6 +12,8 @@ from CondoScreening import (
     CREDITS,
     PAGES,
     ScreeningApp,
+    SYMPTOMS,
+    SymptomIllustration,
     binary_search_by_id,
     generate_csv_dataset,
     generate_synthetic_records,
@@ -127,6 +129,54 @@ class AppTests(unittest.TestCase):
         with patch.object(self.app, 'after_cancel'), patch('tkinter.Tk.destroy') as destroy:
             title.actions['Exit'].invoke()
             destroy.assert_called_once()
+
+    def test_thermal_scan_reveals_both_signatures(self):
+        self.app.show_title()
+        self.app.update()
+        title = self.app.title_screen
+        scan = title.actions['Scan visitor']
+        scan.invoke()
+        self.assertEqual(scan['state'], 'disabled')
+        self.assertEqual(title.itemcget(title.beam, 'state'), 'normal')
+        initial = title.coords(title.beam)
+        title.advance()
+        self.assertNotEqual(title.coords(title.beam), initial)
+        for _ in range(title.scan_length):
+            title.advance()
+        self.assertEqual(title.scan_result, 'warm')
+        self.assertEqual(title.itemcget(title.heat, 'state'), 'normal')
+        self.assertEqual(scan['state'], 'normal')
+
+        scan.invoke()
+        self.app.motion.set(False)
+        self.app.toggle_motion()
+        self.assertEqual(title.scan_result, 'cold')
+        self.assertIn('ANOMALY', title.itemcget(title.scan_label, 'text'))
+        self.assertEqual(title.itemcget(title.heat, 'state'), 'hidden')
+        self.assertEqual(title.itemcget(title.beam, 'state'), 'hidden')
+
+        scan.invoke()
+        self.assertEqual(title.scan_result, 'warm')
+        tick = title.tick
+        self.app.after(120, self.app.quit)
+        self.app.mainloop()
+        self.assertEqual(title.tick, tick)
+
+    def test_anomaly_symptoms_gallery_opens_all_examples(self):
+        self.page('Anomaly Symptoms')
+        gallery = [widget for widget in self.widgets(self.app.content)
+                   if isinstance(widget, SymptomIllustration)]
+        self.assertEqual([image.subject for image in gallery], [entry[0] for entry in SYMPTOMS])
+        for image, (name, signal, _) in zip(gallery, SYMPTOMS):
+            self.assertTrue(image.find_all())
+            image.event_generate('<Button-1>', x=10, y=10)
+            self.app.update()
+            dialog = self.app.dialog
+            self.assertEqual(dialog.title(), name)
+            self.assertTrue(any(isinstance(widget, tk.Label) and widget['text'] == signal
+                                for widget in self.widgets(dialog)))
+            self.click('Close', dialog)
+        self.page('Overview')
 
     def fail_on_callback_error(self, _kind, error, traceback):
         raise error.with_traceback(traceback)

@@ -10,14 +10,15 @@ A fictional quarantine and anomaly screening desktop application for DSA in Acti
 
 ## Show the project
 
-Choose **Enter the terminal** on the title screen to open Night watch. **Main menu** takes you back to the title screen. Choose **Enter the terminal** again to resume the page you left.
+Use **Scan visitor** on the title screen to reveal a fictional warm human or cold anomaly signature. **Scan next visitor** shows the other signature. Choose **Enter the terminal** to open Night watch. **Main menu** takes you back to the title screen. Choose **Enter the terminal** again to resume the page you left.
 
 - **Visitor records** shows the 1,000 records read from the generated CSV into a Python list. The **Index** column stays tied to each record's original zero-based position when you filter. Use **Save dataset CSV** to open the complete dataset separately.
 - **Safe unit roster** adds and removes linked-list nodes. **Undo last action** pops the stack and restores the last change.
 - **Stairwell queue** screens visitors in arrival order. Double-click a record to inspect its dossier.
 - **Search comparison** displays linear and binary search comparison counts. **Sorting laboratory** compares selection and merge sort on the visitor records.
 - **Speed benchmark** measures both sorts at 1,000, 10,000, and 100,000 synthetic records. The longest selection-sort run can take several minutes. You can use the other pages while it runs. **Save results CSV** becomes available when all three sizes finish and both outputs pass verification.
-- **Motion** pauses the surveillance animation and transitions. **F1** opens the credits.
+- **Anomaly Symptoms** opens the illustrated field guide. Click a panel to inspect its fictional camera evidence.
+- **Motion** pauses the surveillance animation, flicker, and transitions. Thermal results appear immediately with Motion off. **F1** opens the credits.
 
 Roster, queue, and undo history last for the current session. For the progress demo, roleplay cues, and report checklist, see [DEMO_GUIDE.md](DEMO_GUIDE.md).
 
