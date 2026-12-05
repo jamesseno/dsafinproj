@@ -1,10 +1,10 @@
-# Condo 304
+# Condo 416
 
 A fictional quarantine and anomaly screening desktop application for DSA in Action (2BSIT-2).
 
 ## Run the app
 
-**Windows:** Extract the ZIP. Open the extracted folder and double-click **Start-Condo304.cmd**. Python 3.10 or newer with Tcl/Tk must be installed. You can also run `python .\CondoScreening.py` from PowerShell in that folder.
+**Windows:** Extract the ZIP. Open the extracted folder and double-click **Start-Condo416.cmd**. Python 3.10 or newer with Tcl/Tk must be installed. You can also run `python .\CondoScreening.py` from PowerShell in that folder.
 
 **Linux or macOS:** Run `python3 CondoScreening.py`. The app uses the Python standard library. If Tkinter is missing, install Python with Tcl/Tk support for your platform.
 
@@ -17,7 +17,7 @@ Use **Scan visitor** on the title screen to reveal a fictional warm human or col
 - **Stairwell queue** screens visitors in arrival order. Double-click a record to inspect its dossier.
 - **Search comparison** displays linear and binary search comparison counts. **Sorting laboratory** compares selection and merge sort on the visitor records.
 - **Speed benchmark** measures both sorts at 1,000, 10,000, and 100,000 synthetic records. The longest selection-sort run can take several minutes. You can use the other pages while it runs. **Save results CSV** becomes available when all three sizes finish and both outputs pass verification.
-- **Anomaly Symptoms** opens the illustrated field guide. Click a panel to inspect its fictional camera evidence.
+- **Anomaly Symptoms** opens the illustrated field guide from the main menu or terminal sidebar. Click a panel to inspect its fictional camera evidence.
 - **Motion** pauses the surveillance animation, flicker, and transitions. Thermal results appear immediately with Motion off. **F1** opens the credits.
 
 Roster, queue, and undo history last for the current session. For the progress demo, roleplay cues, and report checklist, see [DEMO_GUIDE.md](DEMO_GUIDE.md).

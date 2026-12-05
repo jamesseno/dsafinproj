@@ -168,7 +168,13 @@ class AppTests(unittest.TestCase):
         self.assertEqual(title.tick, tick)
 
     def test_anomaly_symptoms_gallery_opens_all_examples(self):
-        self.page('Anomaly Symptoms')
+        self.app.show_title()
+        self.app.update()
+        self.app.title_screen.actions['Anomaly Symptoms'].invoke()
+        self.app.update()
+        self.assertEqual(self.app.page, 'Anomaly Symptoms')
+        self.assertTrue(self.app.shell.winfo_ismapped())
+        self.assertFalse(self.app.title_screen.winfo_ismapped())
         gallery = [widget for widget in self.widgets(self.app.content)
                    if isinstance(widget, SymptomIllustration)]
         self.assertEqual([image.subject for image in gallery], [entry[0] for entry in SYMPTOMS])
@@ -181,6 +187,9 @@ class AppTests(unittest.TestCase):
             self.assertTrue(any(isinstance(widget, tk.Label) and widget['text'] == signal
                                 for widget in self.widgets(dialog)))
             self.click('Close', dialog)
+        self.click('Main menu', self.app)
+        self.assertTrue(self.app.title_screen.winfo_ismapped())
+        self.page('Anomaly Symptoms')
         self.page('Overview')
 
     def fail_on_callback_error(self, _kind, error, traceback):

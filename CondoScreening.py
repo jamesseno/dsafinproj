@@ -35,7 +35,7 @@ LAST_NAMES = [
     "Hojo", "Tachibana", "Sakaki", "Himuro", "Kuze", "Shiragiku", "Yomotsuki",
     "Kashiwagi", "Mori", "Fujimoto", "Sato", "Takahashi", "Watanabe"
 ]
-ZONES = ["Hallway-3F", "Stairwell-B", "Garage-P04", "Rooftop", "Unit-304", "Lobby", "Elevator-2"]
+ZONES = ["Hallway-3F", "Stairwell-B", "Garage-P04", "Rooftop", "Unit-416", "Lobby", "Elevator-2"]
 STATUSES = ["HUMAN_VERIFIED", "SUSPECT", "ANOMALY_CONFIRMED", "UNSCREENED"]
 NOTES_LIST = [
     "No reflection in mirror",
@@ -55,7 +55,7 @@ def generate_csv_dataset(filename="condo_screening_records.csv", count=1000):
         writer = csv.writer(file)
         writer.writerow(["record_id", "name", "unit_or_zone", "suspicion_score", "status", "notes"])
         cast_entries = [
-            (1001, "James Seno", "Unit-304", 12, "HUMAN_VERIFIED", "Unit host holding screening log"),
+            (1001, "James Seno", "Unit-416", 12, "HUMAN_VERIFIED", "Unit host holding screening log"),
             (1002, "Izer Molina", "Garage-P04", 89, "ANOMALY_CONFIRMED", "Claimed survivor; pulse stopped in garage"),
             (1003, "Nathalie Alancado", "Hallway-3F", 95, "ANOMALY_CONFIRMED", "Lurking near corridor door; cold aura"),
             (1004, "Princess Bea Roman", "Rooftop", 92, "ANOMALY_CONFIRMED", "Appeared on rooftop without using stairs"),
@@ -320,7 +320,7 @@ class SurveillanceFeed(tk.Canvas):
         self.lamp = self.create_line(*point(.49, .22), *point(.61, .22), width=3)
         self.create_text(14, 13, anchor='nw', text='CAM 03  /  HALLWAY-3F',
                          fill=FG, font=(FONT, 10, 'bold'))
-        self.create_text(width - 14, height - 13, anchor='se', text='UNIT 304',
+        self.create_text(width - 14, height - 13, anchor='se', text='UNIT 416',
                          fill=MUTED, font=(FONT, 10))
         for y in range(4, height, 5):
             self.create_line(0, y, width, y, fill='#182b22')
@@ -371,13 +371,14 @@ class TitleScreen(tk.Canvas):
         self.scan_result = None
         self.warm_subject = True
         menu = tk.Frame(self, bg='#0b1715', padx=22, pady=20)
-        app.label(menu, 'CONDO 304', '#e0e7d7', 45, True).pack(anchor='w')
+        app.label(menu, 'CONDO 416', '#e0e7d7', 45, True).pack(anchor='w')
         app.label(menu, 'QUARANTINE & ANOMALY SCREENING', '#a7beab', 11, True).pack(
             anchor='w', pady=(0, 22))
         self.actions = {}
         for label, command in (
             ('Enter the terminal', app.enter_terminal),
             ('Scan visitor', self.start_scan),
+            ('Anomaly Symptoms', app.nav['Anomaly Symptoms'].invoke),
             ('Credits', app.show_credits),
             ('Exit', app.destroy),
         ):
@@ -486,7 +487,7 @@ class TitleScreen(tk.Canvas):
 
 
 SYMPTOMS = (
-    ('Teeth', 'Reflective enamel', 'In the Condo 304 story, the dental camera flags rows that reflect the inspection light as a single strip.'),
+    ('Teeth', 'Reflective enamel', 'In the Condo 416 story, the dental camera flags rows that reflect the inspection light as a single strip.'),
     ('Hands', 'Uneven thermal return', 'The palm scanner flags fingertips that stay cold while the rest of the hand warms up.'),
     ('Eyes', 'Persistent iris glow', 'The inspection camera flags an iris that stays bright after the corridor lamp dims.'),
     ('Armpits', 'Localized cold patch', 'The thermal camera flags a cold patch under the arm with a sharp boundary.'),
@@ -605,7 +606,7 @@ class SymptomIllustration(tk.Canvas):
 class ScreeningApp(tk.Tk):
     def __init__(self, records=None):
         super().__init__()
-        self.title('Condo 304 | Quarantine & Anomaly Screening')
+        self.title('Condo 416 | Quarantine & Anomaly Screening')
         width = min(1240, self.winfo_screenwidth() - 30)
         height = min(790, self.winfo_screenheight() - 80)
         self.geometry(f'{width}x{height}')
@@ -696,7 +697,7 @@ class ScreeningApp(tk.Tk):
         self.shell = tk.Frame(self, bg=BG)
         top = tk.Frame(self.shell, bg=PANEL, padx=20, pady=10)
         top.pack(fill='x')
-        self.label(top, 'CONDO 304', RED, 17, True).pack(side='left')
+        self.label(top, 'CONDO 416', RED, 17, True).pack(side='left')
         self.label(top, 'Quarantine & Anomaly Screening', MUTED, 10).pack(side='left', padx=18)
         self.button(top, 'Credits', self.show_credits).pack(side='right')
         tk.Checkbutton(top, text='Motion', variable=self.motion, command=self.toggle_motion,
@@ -876,7 +877,7 @@ class ScreeningApp(tk.Tk):
             tree.insert('', 'end', values=values, tags=(record.status,))
 
     def overview(self):
-        self.heading('Night watch', 'Unit 304 · Fictional screening archive')
+        self.heading('Night watch', 'Unit 416 · Fictional screening archive')
         self.feed = SurveillanceFeed(self.content)
         self.feed.configure(height=145 if self.winfo_screenheight() < 800 else 205)
         self.feed.pack(fill='x', pady=(0, 10))

@@ -8,7 +8,7 @@ if errorlevel 1 (
 )
 if errorlevel 1 (
     echo.
-    echo Condo 304 could not start. Check the error above.
+    echo Condo 416 could not start. Check the error above.
     pause
     exit /b 1
 )
