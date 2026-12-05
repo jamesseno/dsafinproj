@@ -10,6 +10,8 @@ A fictional quarantine and anomaly screening desktop application for DSA in Acti
 
 ## Show the project
 
+Choose **Enter the terminal** on the title screen to open Night watch. **Main menu** takes you back to the title screen. Choose **Enter the terminal** again to resume the page you left.
+
 - **Visitor records** shows the 1,000 records read from the generated CSV into a Python list. The **Index** column stays tied to each record's original zero-based position when you filter. Use **Save dataset CSV** to open the complete dataset separately.
 - **Safe unit roster** adds and removes linked-list nodes. **Undo last action** pops the stack and restores the last change.
 - **Stairwell queue** screens visitors in arrival order. Double-click a record to inspect its dossier.

@@ -2,7 +2,7 @@
 
 ## Progress screen share
 
-1. Launch the app and show the **Night watch** dashboard and sidebar menu.
+1. Launch the app, click **Enter the terminal**, and show the **Night watch** dashboard and sidebar menu.
 2. Open **Visitor records**. Point out the 1,000 matches and index 0. Search for `mOLina` to show that a case-insensitive substring search finds Izer Molina at original index 1. Use **Save dataset CSV** if you want to show the source rows alongside the app.
 3. Open **Stairwell queue**. Enqueue ID `1005` (Rei Kurosawa), then `1001` (James Seno). Click **Screen next / Dequeue**. Rei's dossier should open first. Close it and point out that James is now at the front.
 

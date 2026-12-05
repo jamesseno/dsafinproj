@@ -345,6 +345,84 @@ class SurveillanceFeed(tk.Canvas):
             self.draw_motion()
 
 
+class TitleScreen(tk.Canvas):
+    """Original corridor artwork and keyboard-accessible menu."""
+
+    def __init__(self, app):
+        super().__init__(app, bg='#0b1715', highlightthickness=0, takefocus=False)
+        self.tick = 0
+        self.lamp = None
+        menu = tk.Frame(self, bg='#0b1715', padx=22, pady=20)
+        app.label(menu, 'CONDO 304', '#e0e7d7', 45, True).pack(anchor='w')
+        app.label(menu, 'QUARANTINE & ANOMALY SCREENING', '#a7beab', 11, True).pack(
+            anchor='w', pady=(0, 22))
+        self.actions = {}
+        for label, command in (
+            ('Enter the terminal', app.enter_terminal),
+            ('Credits', app.show_credits),
+            ('Exit', app.destroy),
+        ):
+            button = app.button(menu, label, command)
+            button.configure(anchor='w', bg='#20382f', fg='#e0e7d7',
+                             highlightbackground='#426553', highlightcolor='#b9dcbd',
+                             activebackground='#b9dcbd')
+            button.pack(fill='x', pady=3)
+            button.bind('<Return>', lambda _event, action=button: action.invoke())
+            self.actions[label] = button
+
+        tk.Checkbutton(menu, text='Motion', variable=app.motion, command=app.toggle_motion,
+                       fg='#b9c9bc', bg='#0b1715', selectcolor='#20382f',
+                       activebackground='#0b1715', activeforeground='#e0e7d7',
+                       highlightcolor='#b9dcbd').pack(anchor='w', pady=(12, 0))
+        self.create_window(30, 0, window=menu, anchor='w', tags=('menu',))
+        self.bind('<Configure>', self.paint)
+
+    def paint(self, event):
+        self.delete('art')
+        w, h = event.width, event.height
+
+        def shape(points, color):
+            coords = [coordinate for x, y in points for coordinate in (x * w, y * h)]
+            return self.create_polygon(*coords, fill=color, tags=('art',))
+
+        def stroke(x1, y1, x2, y2, color, width=1):
+            self.create_line(x1*w, y1*h, x2*w, y2*h, fill=color, width=width, tags=('art',))
+
+        shape([(0, 0), (1, 0), (.76, .42), (.62, .42)], '#172823')
+        shape([(0, 1), (1, 1), (.76, .66), (.62, .66)], '#20372e')
+        shape([(1, 0), (.76, .42), (.76, .66), (1, 1)], '#2c493d')
+        shape([(0, 0), (.62, .42), (.62, .66), (0, 1)], '#12231d')
+        shape([(.62, .42), (.76, .42), (.76, .66), (.62, .66)], '#344e43')
+        shape([(.65, .45), (.721, .45), (.721, .66), (.65, .66)], '#101d19')
+        shape([(.66, .475), (.711, .475), (.711, .66), (.66, .66)], '#5c806b')
+        shape([(.66, .66), (.711, .66), (.83, 1), (.50, 1)], '#355244')
+        for left, right, ceiling, floor in ((.79, .83, .36, .77), (.87, .94, .23, .91)):
+            shape([(left, ceiling), (right, ceiling-.08), (right, floor),
+                   (left, floor-.07)], '#142720')
+            stroke(left, ceiling, left, floor-.07, '#486656', 2)
+        for y in (.72, .78, .86, .96):
+            stroke(.46, y, 1, y, '#192e25')
+        for x in (.35, .56, .72, .90, 1.1):
+            stroke(.69, .66, x, 1, '#192e25')
+        for y in range(0, h, 4):
+            self.create_line(0, y, w, y, fill='#162620', tags=('art',))
+        rng = random.Random(304)
+        for _ in range(270):
+            x, y = rng.randrange(w), rng.randrange(h)
+            self.create_line(x, y, x + rng.randrange(1, 19), y,
+                             fill=rng.choice(('#254037', '#30483e', '#11211b')), tags=('art',))
+        self.lamp = shape([(.657, .412), (.715, .412), (.722, .421), (.65, .421)], '#9cbca3')
+        self.create_text(w-24, 22, anchor='ne', text='CAM 03 / STAIRWELL B', fill='#b9c9bc',
+                         font=(FONT, 10), tags=('art',))
+        self.tag_lower('art', 'menu')
+        self.coords('menu', max(20, round(w * .07)), h / 2)
+
+    def advance(self):
+        if self.lamp is not None:
+            self.tick = (self.tick + 1) % 80
+            self.itemconfigure(self.lamp, fill=('#a6c6ae' if self.tick < 65 else '#74927d'))
+
+
 class ScreeningApp(tk.Tk):
     def __init__(self, records=None):
         super().__init__()
@@ -382,7 +460,8 @@ class ScreeningApp(tk.Tk):
         self.status = tk.StringVar(value=f'{source}  /  {len(records):,} visitor records')
         self.style_ui()
         self.build_shell()
-        self.show('Overview')
+        self.title_screen = TitleScreen(self)
+        self.show_title()
         self.event_timer = self.after(100, self.poll_events)
         self.feed_timer = self.after(45, self.animate_feed)
         for index, page in enumerate(PAGES, 1):
@@ -424,8 +503,19 @@ class ScreeningApp(tk.Tk):
                         insertbackground=GREEN, relief='flat', font=(self.font_family, 12),
                         highlightthickness=1, highlightbackground=EDGE, highlightcolor=GREEN)
 
+    def show_title(self):
+        self.toggle_motion()
+        self.shell.pack_forget()
+        self.title_screen.pack(fill='both', expand=True)
+        self.title_screen.actions['Enter the terminal'].focus_set()
+
+    def enter_terminal(self):
+        self.show(self.page or 'Overview')
+        self.nav[self.page].focus_set()
+
     def build_shell(self):
-        top = tk.Frame(self, bg=PANEL, padx=20, pady=10)
+        self.shell = tk.Frame(self, bg=BG)
+        top = tk.Frame(self.shell, bg=PANEL, padx=20, pady=10)
         top.pack(fill='x')
         self.label(top, 'CONDO 304', RED, 17, True).pack(side='left')
         self.label(top, 'Quarantine & Anomaly Screening', MUTED, 10).pack(side='left', padx=18)
@@ -433,12 +523,12 @@ class ScreeningApp(tk.Tk):
         tk.Checkbutton(top, text='Motion', variable=self.motion, command=self.toggle_motion,
                        bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL,
                        activeforeground=FG, highlightcolor=RED).pack(side='right', padx=12)
-        self.progress = tk.Canvas(self, height=2, bg=EDGE, highlightthickness=0)
+        self.progress = tk.Canvas(self.shell, height=2, bg=EDGE, highlightthickness=0)
         self.progress.pack(fill='x')
-        foot = tk.Frame(self, bg=PANEL, padx=15, pady=8)
+        foot = tk.Frame(self.shell, bg=PANEL, padx=15, pady=8)
         foot.pack(side='bottom', fill='x')
         self.label(foot, color=GREEN, size=10, textvariable=self.status, anchor='w').pack(fill='x')
-        main = tk.Frame(self, bg=BG)
+        main = tk.Frame(self.shell, bg=BG)
         main.pack(fill='both', expand=True)
         side = tk.Frame(main, bg=PANEL, padx=12, pady=14)
         side.pack(side='left', fill='y')
@@ -447,10 +537,16 @@ class ScreeningApp(tk.Tk):
             button.configure(anchor='w', padx=10)
             button.pack(fill='x', pady=2)
             self.nav[name] = button
+        self.button(side, 'Main menu', self.show_title).pack(fill='x', pady=(12, 2))
         self.content = tk.Frame(main, bg=BG, padx=20, pady=14)
         self.content.pack(side='left', fill='both', expand=True)
 
     def show(self, page):
+        if self.title_screen.winfo_manager():
+            self.title_screen.pack_forget()
+            self.shell.pack(fill='both', expand=True)
+            if self.page == page:
+                return
         self.page = page
         self.feed = None
         for child in self.content.winfo_children():
@@ -481,8 +577,11 @@ class ScreeningApp(tk.Tk):
             self.transition = self.after(16, self.sweep, frame + 1)
 
     def animate_feed(self):
-        if self.motion.get() and self.feed is not None:
-            self.feed.advance()
+        if self.motion.get():
+            if self.title_screen.winfo_manager():
+                self.title_screen.advance()
+            elif self.feed is not None:
+                self.feed.advance()
         self.feed_timer = self.after(45, self.animate_feed)
 
     def destroy(self):

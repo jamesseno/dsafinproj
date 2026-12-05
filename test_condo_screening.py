@@ -96,7 +96,37 @@ class AppTests(unittest.TestCase):
         self.app = ScreeningApp()
         self.addCleanup(self.app.destroy)
         self.app.report_callback_exception = self.fail_on_callback_error
+        self.app.enter_terminal()
         self.app.update()
+
+    def test_title_screen_buttons_and_return(self):
+        self.app.show_title()
+        title = self.app.title_screen
+        self.app.update()
+        self.assertTrue(title.winfo_ismapped())
+        self.assertFalse(self.app.shell.winfo_ismapped())
+        self.assertTrue(title.find_withtag('art'))
+        title.actions['Credits'].invoke()
+        self.app.update()
+        self.assertIn('credits', self.app.dialog.title().lower())
+        self.click('Close', self.app.dialog)
+        title.actions['Enter the terminal'].invoke()
+        self.app.update()
+        self.assertEqual(self.app.page, 'Overview')
+        self.assertTrue(self.app.shell.winfo_ismapped())
+        self.assertFalse(title.winfo_ismapped())
+        self.page('Visitor records')
+        self.app.query.set('molina')
+        self.click('Main menu', self.app)
+        self.assertTrue(title.winfo_ismapped())
+        title.actions['Enter the terminal'].invoke()
+        self.app.update()
+        self.assertEqual(self.app.page, 'Visitor records')
+        self.assertEqual(self.app.query.get(), 'molina')
+        self.click('Main menu', self.app)
+        with patch.object(self.app, 'after_cancel'), patch('tkinter.Tk.destroy') as destroy:
+            title.actions['Exit'].invoke()
+            destroy.assert_called_once()
 
     def fail_on_callback_error(self, _kind, error, traceback):
         raise error.with_traceback(traceback)
