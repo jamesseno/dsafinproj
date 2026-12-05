@@ -10,7 +10,7 @@ A fictional quarantine and anomaly screening desktop application for DSA in Acti
 
 ## Show the project
 
-Use **Scan visitor** on the title screen to reveal a fictional warm human or cold anomaly signature. **Scan next visitor** switches between the normal human and the cold anomaly. The anomaly face is revealed only after the scan. Choose **Enter the terminal** to open Night watch. **Main menu** takes you back to the title screen. Choose **Enter the terminal** again to resume the page you left.
+Use **Scan visitor** on the title screen to reveal a fictional warm human or cold anomaly signature. The first visitor is a human man. **Scan next visitor** scans a different visitor, a woman whose anomaly face is revealed only after the scanner finds no heat. Choose **Enter the terminal** to open Night watch. **Main menu** takes you back to the title screen. Choose **Enter the terminal** again to resume the page you left.
 
 - **Visitor records** shows the 1,000 records read from the generated CSV into a Python list. The **Index** column stays tied to each record's original zero-based position when you filter. Use **Save dataset CSV** to open the complete dataset separately.
 - **Safe unit roster** adds and removes linked-list nodes. **Undo last action** pops the stack and restores the last change.

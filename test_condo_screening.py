@@ -150,6 +150,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(scan['state'], 'normal')
 
         scan.invoke()
+        self.assertEqual(title.itemcget(title.scene_frame, 'image'), str(title.woman_scene))
+        self.assertIsNone(title.scan_result)
         self.app.motion.set(False)
         self.app.toggle_motion()
         self.assertEqual(title.scan_result, 'cold')

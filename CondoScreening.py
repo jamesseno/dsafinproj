@@ -361,6 +361,8 @@ class TitleScreen(tk.Canvas):
         assets = Path(__file__).resolve().parent / 'assets'
         self.scene = tk.PhotoImage(master=self, file=str(assets / 'stairwell-visitor.png'),
                                    format='png')
+        self.woman_scene = tk.PhotoImage(master=self, file=str(assets / 'stairwell-woman.png'),
+                                         format='png')
         self.anomaly_scene = tk.PhotoImage(master=self, file=str(assets / 'stairwell-anomaly.png'),
                                            format='png')
         self.motion = app.motion
@@ -449,7 +451,7 @@ class TitleScreen(tk.Canvas):
         if self.lamp is None:
             return
         self.itemconfigure(self.beam, state='hidden')
-        self.itemconfigure(self.scene_frame, image=self.scene)
+        visitor_scene = self.scene if self.warm_subject else self.woman_scene
         color = GREEN
         if self.scan_ticks:
             left, top, right, bottom = self.scan_box
@@ -463,9 +465,10 @@ class TitleScreen(tk.Canvas):
         elif self.scan_result == 'cold':
             color = RED
             status = 'NO HEAT RETURN\nANOMALY DETECTED'
-            self.itemconfigure(self.scene_frame, image=self.anomaly_scene)
+            visitor_scene = self.anomaly_scene
         else:
             status = 'FIGURE DETECTED'
+        self.itemconfigure(self.scene_frame, image=visitor_scene)
         self.itemconfigure(self.reticle, outline=color)
         self.itemconfigure(self.scan_label, text=status, fill=color)
 
