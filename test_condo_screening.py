@@ -108,6 +108,8 @@ class AppTests(unittest.TestCase):
         self.assertTrue(title.winfo_ismapped())
         self.assertFalse(self.app.shell.winfo_ismapped())
         self.assertTrue(title.find_withtag('art'))
+        self.assertEqual((title.scene.width(), title.scene.height()), (1536, 1024))
+        self.assertLess(title.scan_box[2], title.winfo_width())
         title.actions['Credits'].invoke()
         self.app.update()
         self.assertIn('credits', self.app.dialog.title().lower())

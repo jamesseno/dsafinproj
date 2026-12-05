@@ -358,6 +358,8 @@ class TitleScreen(tk.Canvas):
         super().__init__(app, bg='#0b1715', highlightthickness=0, takefocus=False)
         self.tick = 0
         self.lamp = None
+        asset = Path(__file__).resolve().parent / 'assets' / 'stairwell-visitor.png'
+        self.scene = tk.PhotoImage(master=self, file=str(asset), format='png')
         self.motion = app.motion
         self.scan_ticks = 0
         self.scan_length = 44
@@ -393,72 +395,41 @@ class TitleScreen(tk.Canvas):
         self.delete('art')
         w, h = event.width, event.height
 
-        def shape(points, color):
-            coords = [coordinate for x, y in points for coordinate in (x * w, y * h)]
-            return self.create_polygon(*coords, fill=color, tags=('art',))
-
-        def stroke(x1, y1, x2, y2, color, width=1):
-            self.create_line(x1*w, y1*h, x2*w, y2*h, fill=color, width=width, tags=('art',))
-
-        shape([(0, 0), (1, 0), (.76, .42), (.62, .42)], '#172823')
-        shape([(0, 1), (1, 1), (.76, .66), (.62, .66)], '#20372e')
-        shape([(1, 0), (.76, .42), (.76, .66), (1, 1)], '#2c493d')
-        shape([(0, 0), (.62, .42), (.62, .66), (0, 1)], '#12231d')
-        shape([(.62, .42), (.76, .42), (.76, .66), (.62, .66)], '#344e43')
-        shape([(.65, .45), (.721, .45), (.721, .66), (.65, .66)], '#101d19')
-        shape([(.66, .475), (.711, .475), (.711, .66), (.66, .66)], '#5c806b')
-        self.spill = shape([(.66, .66), (.711, .66), (.83, 1), (.50, 1)], '#355244')
-        for left, right, ceiling, floor in ((.79, .83, .36, .77), (.87, .94, .23, .91)):
-            shape([(left, ceiling), (right, ceiling-.08), (right, floor),
-                   (left, floor-.07)], '#142720')
-            stroke(left, ceiling, left, floor-.07, '#486656', 2)
-        for y in (.72, .78, .86, .96):
-            stroke(.46, y, 1, y, '#192e25')
-        for x in (.35, .56, .72, .90, 1.1):
-            stroke(.69, .66, x, 1, '#192e25')
-        for y in range(0, h, 4):
-            self.create_line(0, y, w, y, fill='#162620', tags=('art',))
-        rng = random.Random(304)
-        for _ in range(270):
-            x, y = rng.randrange(w), rng.randrange(h)
-            self.create_line(x, y, x + rng.randrange(1, 19), y,
-                             fill=rng.choice(('#254037', '#30483e', '#11211b')), tags=('art',))
-        self.lamp = shape([(.657, .412), (.715, .412), (.722, .421), (.65, .421)], '#9cbca3')
-        self.create_text(w-24, 22, anchor='ne', text='CAM 03 / STAIRWELL B', fill='#b9c9bc',
-                         font=(FONT, 10), tags=('art',))
-        self.draw_subject(w, h)
+        # Keep the visitor anchored to the right and crop the lower hallway
+        # on smaller windows. Camera overlays share the source image coordinates.
+        image_x = w - self.scene.width()
+        self.create_image(w, 0, anchor='ne', image=self.scene, tags=('art',))
+        self.lamp = self.create_rectangle(image_x + 1181, 0, image_x + 1294, 108,
+                                          fill='#15291f', stipple='gray50', outline='',
+                                          state='hidden', tags=('art',))
+        for y in range(3, h, 5):
+            self.create_line(0, y, w, y, fill='#101e18', stipple='gray25', tags=('art',))
+        self.create_text(w - 24, 22, anchor='ne', text='CAM 03 / STAIRWELL B',
+                         fill='#b9c9bc', font=(FONT, 10), tags=('art',))
+        self.draw_subject(image_x, h)
         self.tag_lower('art', 'menu')
-        self.coords('menu', max(20, round(w * .07)), h / 2)
+        self.coords('menu', max(20, round(w * .055)), h / 2)
         self.update_scan()
 
-    def draw_subject(self, width, height):
-        x = width * .69
-        y = height * .48
-        scale = min(width, height) / 650
-
-        def oval(left, top, right, bottom, color, outline=''):
-            return self.create_oval(x + left * scale, y + top * scale,
-                                    x + right * scale, y + bottom * scale,
-                                    fill=color, outline=outline, tags=('art',))
-
-        def polygon(points, color, outline=''):
-            coords = [coord for dx, dy in points for coord in (x + dx * scale, y + dy * scale)]
-            return self.create_polygon(*coords, fill=color, outline=outline, tags=('art',))
-
-        oval(-74, 172, 57, 194, '#183029')
-        polygon([(-15, 16), (-17, 31), (-48, 44), (-58, 105), (-45, 115),
-                 (-35, 79), (-33, 123), (-30, 182), (-9, 182), (-4, 123),
-                 (8, 181), (30, 181), (34, 113), (31, 76), (42, 117),
-                 (56, 105), (46, 44), (16, 31), (14, 16)], '#091511', '#4d6d5b')
-        self.head = oval(-23, -35, 23, 25, '#111e18', '#607c68')
-        self.heat = oval(-14, -26, 14, 11, '#eeaa59')
-        self.itemconfigure(self.heat, state='hidden')
-        self.scan_box = (x - 40 * scale, y - 49 * scale, x + 40 * scale, y + 35 * scale)
+    def draw_subject(self, image_x, height):
+        center = image_x + 1128
+        self.head = self.create_polygon(
+            center - 32, 236, center - 17, 221, center + 15, 222, center + 34, 240,
+            center + 32, 281, center + 13, 309, center - 10, 313, center - 28, 291,
+            smooth=True, stipple='gray50', outline='', state='hidden', tags=('art',))
+        self.heat = self.create_polygon(
+            center - 18, 252, center - 3, 244, center + 15, 250, center + 20, 266,
+            center + 7, 281, center - 6, 283, center - 18, 271,
+            smooth=True, stipple='gray50', outline='', state='hidden', tags=('art',))
+        self.scan_box = (center - 58, 186, center + 59, 322)
         self.create_rectangle(*self.scan_box, outline='#83a795', dash=(4, 4), tags=('art',))
         self.beam = self.create_line(0, 0, 0, 0, width=2, fill=GREEN, tags=('art',))
-        self.scan_label = self.create_text(x, min(height - 30, y + 221 * scale),
-                                           text='', fill=GREEN, justify='center',
-                                           font=(FONT, 11, 'bold'), tags=('art',))
+        label_y = min(height - 30, 360)
+        self.create_rectangle(center - 116, label_y - 22, center + 116, label_y + 22,
+                              fill='#0b1715', outline='#345849', tags=('art',))
+        self.scan_label = self.create_text(center, label_y, text='', fill=GREEN,
+                                           justify='center', font=(FONT, 11, 'bold'),
+                                           tags=('art',))
 
     def start_scan(self):
         if self.scan_ticks:
@@ -483,7 +454,7 @@ class TitleScreen(tk.Canvas):
             return
         self.itemconfigure(self.beam, state='hidden')
         self.itemconfigure(self.heat, state='hidden')
-        self.itemconfigure(self.head, fill='#111e18')
+        self.itemconfigure(self.head, state='hidden')
         color = GREEN
         if self.scan_ticks:
             left, top, right, bottom = self.scan_box
@@ -494,12 +465,12 @@ class TitleScreen(tk.Canvas):
         elif self.scan_result == 'warm':
             color = '#ffca78'
             status = 'WARM SIGNATURE\nHUMAN'
-            self.itemconfigure(self.head, fill='#a64839')
+            self.itemconfigure(self.head, fill='#d77845', state='normal')
             self.itemconfigure(self.heat, fill='#ffca78', state='normal')
         elif self.scan_result == 'cold':
             color = '#a7d7ef'
             status = 'COLD SIGNATURE\nANOMALY'
-            self.itemconfigure(self.head, fill='#345b72')
+            self.itemconfigure(self.head, fill='#547caa', state='normal')
         else:
             status = 'FIGURE DETECTED'
         self.itemconfigure(self.scan_label, text=status, fill=color)
@@ -508,9 +479,8 @@ class TitleScreen(tk.Canvas):
         if self.lamp is None:
             return
         self.tick += 1
-        self.itemconfigure(self.lamp, fill=corridor_light(self.tick))
-        self.itemconfigure(self.spill, fill='#253d31' if self.tick % 92 in range(67, 73)
-                           else '#355244')
+        self.itemconfigure(self.lamp, state='normal' if 67 <= self.tick % 92 < 73
+                           else 'hidden')
         if self.scan_ticks:
             self.scan_ticks += 1
             if self.scan_ticks >= self.scan_length:
