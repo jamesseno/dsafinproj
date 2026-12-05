@@ -128,6 +128,38 @@ class AppTests(unittest.TestCase):
             title.actions['Exit'].invoke()
             destroy.assert_called_once()
 
+    def test_thermal_scan_reveals_both_signatures(self):
+        self.app.show_title()
+        self.app.update()
+        title = self.app.title_screen
+        scan = title.actions['Scan visitor']
+        scan.invoke()
+        self.assertEqual(scan['state'], 'disabled')
+        self.assertEqual(title.itemcget(title.beam, 'state'), 'normal')
+        initial = title.coords(title.beam)
+        title.advance()
+        self.assertNotEqual(title.coords(title.beam), initial)
+        for _ in range(title.scan_length):
+            title.advance()
+        self.assertEqual(title.scan_result, 'warm')
+        self.assertEqual(title.itemcget(title.heat, 'state'), 'normal')
+        self.assertEqual(scan['state'], 'normal')
+
+        scan.invoke()
+        self.app.motion.set(False)
+        self.app.toggle_motion()
+        self.assertEqual(title.scan_result, 'cold')
+        self.assertIn('ANOMALY', title.itemcget(title.scan_label, 'text'))
+        self.assertEqual(title.itemcget(title.heat, 'state'), 'hidden')
+        self.assertEqual(title.itemcget(title.beam, 'state'), 'hidden')
+
+        scan.invoke()
+        self.assertEqual(title.scan_result, 'warm')
+        tick = title.tick
+        self.app.after(120, self.app.quit)
+        self.app.mainloop()
+        self.assertEqual(title.tick, tick)
+
     def fail_on_callback_error(self, _kind, error, traceback):
         raise error.with_traceback(traceback)
 

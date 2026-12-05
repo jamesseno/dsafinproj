@@ -259,15 +259,15 @@ from collections import Counter
 import threading
 import queue
 
-BG = '#100e10'
-PANEL = '#1b171a'
-EDGE = '#382c32'
-FG = '#f3e5dc'
-MUTED = '#b6a6a7'
-GREEN = '#adc1a3'
+BG = '#0b1512'
+PANEL = '#14241e'
+EDGE = '#263f34'
+FG = '#e3efe4'
+MUTED = '#a8c1b2'
+GREEN = '#b5e1be'
 RED = '#f09b8c'
 AMBER = '#e2bd86'
-SELECTED = '#59363b'
+SELECTED = '#294c3c'
 FONT = 'TkFixedFont'
 PAGES = (
     'Overview', 'Visitor records', 'Safe unit roster', 'Stairwell queue',
@@ -281,9 +281,14 @@ CREDITS = (
 )
 
 
+def corridor_light(tick):
+    # A brief localized dip, with no full-screen flash.
+    return '#597c67' if tick % 92 in range(67, 73) else '#a6c6ae'
+
+
 class SurveillanceFeed(tk.Canvas):
     def __init__(self, parent):
-        super().__init__(parent, height=214, bg='#171416', highlightthickness=1,
+        super().__init__(parent, height=214, bg='#0f1c17', highlightthickness=1,
                          highlightbackground=EDGE, takefocus=False)
         self.tick = 0
         self.rain = []
@@ -299,33 +304,33 @@ class SurveillanceFeed(tk.Canvas):
             coords = [coord for x, y in points for coord in point(x, y)]
             self.create_polygon(*coords, fill=fill)
 
-        self.create_rectangle(0, 0, width, height, fill='#21191c', outline='')
-        polygon([(0, 0), (.40, .24), (.69, .24), (1, 0)], '#141214')
-        polygon([(0, 1), (.40, .75), (.69, .75), (1, 1)], '#2c2324')
-        polygon([(0, 0), (.40, .24), (.40, .75), (0, 1)], '#312529')
-        polygon([(1, 0), (.69, .24), (.69, .75), (1, 1)], '#3d2a2e')
+        self.create_rectangle(0, 0, width, height, fill='#1d3027', outline='')
+        polygon([(0, 0), (.40, .24), (.69, .24), (1, 0)], '#111f19')
+        polygon([(0, 1), (.40, .75), (.69, .75), (1, 1)], '#263e33')
+        polygon([(0, 0), (.40, .24), (.40, .75), (0, 1)], '#284034')
+        polygon([(1, 0), (.69, .24), (.69, .75), (1, 1)], '#344e41')
         self.create_rectangle(*point(.48, .32), *point(.60, .75),
-                              fill='#0b0a0b', outline='#7b4a46', width=2)
+                              fill='#08140f', outline='#557861', width=2)
         for left, right, top, bottom in [(.10, .23, .18, .91), (.28, .35, .25, .81),
                                           (.75, .81, .24, .84), (.88, .97, .13, .95)]:
             self.create_rectangle(*point(left, top), *point(right, bottom),
-                                  fill='#191518', outline='#5f4042', width=2)
-        self.create_line(*point(.08, .99), *point(.45, .75), fill='#483438')
-        self.create_line(*point(.95, .99), *point(.64, .75), fill='#483438')
-        self.create_line(*point(.49, .22), *point(.61, .22), fill='#ad7062', width=3)
+                                  fill='#15271e', outline='#41634e', width=2)
+        self.create_line(*point(.08, .99), *point(.45, .75), fill='#375345')
+        self.create_line(*point(.95, .99), *point(.64, .75), fill='#375345')
+        self.lamp = self.create_line(*point(.49, .22), *point(.61, .22), width=3)
         self.create_text(14, 13, anchor='nw', text='CAM 03  /  HALLWAY-3F',
                          fill=FG, font=(FONT, 10, 'bold'))
         self.create_text(width - 14, height - 13, anchor='se', text='UNIT 304',
                          fill=MUTED, font=(FONT, 10))
         for y in range(4, height, 5):
-            self.create_line(0, y, width, y, fill='#261e20')
+            self.create_line(0, y, width, y, fill='#182b22')
         self.rain.clear()
         rng = random.Random(304)
         for _ in range(54):
             x, y, length = rng.random(), rng.random(), rng.randint(4, 12)
-            item = self.create_line(0, 0, 0, 0, fill=rng.choice(('#463538', '#514044', '#695053')))
+            item = self.create_line(0, 0, 0, 0, fill=rng.choice(('#2a4336', '#375647', '#4a6956')))
             self.rain.append((item, x, y, length))
-        self.scan = self.create_line(0, 0, 0, 0, fill='#5c4144', width=2)
+        self.scan = self.create_line(0, 0, 0, 0, fill='#476555', width=2)
         self.signal = self.create_oval(width - 25, 15, width - 15, 25, fill=RED, outline='')
         self.draw_motion()
 
@@ -337,7 +342,8 @@ class SurveillanceFeed(tk.Canvas):
             self.coords(item, px, py, px - 3, py + length)
         y = (self.tick * 2) % height
         self.coords(self.scan, 0, y, width, y)
-        self.itemconfigure(self.signal, fill=RED if self.tick % 30 < 23 else '#744744')
+        self.itemconfigure(self.signal, fill=GREEN if self.tick % 30 < 23 else '#466250')
+        self.itemconfigure(self.lamp, fill=corridor_light(self.tick))
 
     def advance(self):
         if self.rain:
@@ -352,6 +358,11 @@ class TitleScreen(tk.Canvas):
         super().__init__(app, bg='#0b1715', highlightthickness=0, takefocus=False)
         self.tick = 0
         self.lamp = None
+        self.motion = app.motion
+        self.scan_ticks = 0
+        self.scan_length = 44
+        self.scan_result = None
+        self.warm_subject = True
         menu = tk.Frame(self, bg='#0b1715', padx=22, pady=20)
         app.label(menu, 'CONDO 304', '#e0e7d7', 45, True).pack(anchor='w')
         app.label(menu, 'QUARANTINE & ANOMALY SCREENING', '#a7beab', 11, True).pack(
@@ -359,6 +370,7 @@ class TitleScreen(tk.Canvas):
         self.actions = {}
         for label, command in (
             ('Enter the terminal', app.enter_terminal),
+            ('Scan visitor', self.start_scan),
             ('Credits', app.show_credits),
             ('Exit', app.destroy),
         ):
@@ -395,7 +407,7 @@ class TitleScreen(tk.Canvas):
         shape([(.62, .42), (.76, .42), (.76, .66), (.62, .66)], '#344e43')
         shape([(.65, .45), (.721, .45), (.721, .66), (.65, .66)], '#101d19')
         shape([(.66, .475), (.711, .475), (.711, .66), (.66, .66)], '#5c806b')
-        shape([(.66, .66), (.711, .66), (.83, 1), (.50, 1)], '#355244')
+        self.spill = shape([(.66, .66), (.711, .66), (.83, 1), (.50, 1)], '#355244')
         for left, right, ceiling, floor in ((.79, .83, .36, .77), (.87, .94, .23, .91)):
             shape([(left, ceiling), (right, ceiling-.08), (right, floor),
                    (left, floor-.07)], '#142720')
@@ -414,13 +426,96 @@ class TitleScreen(tk.Canvas):
         self.lamp = shape([(.657, .412), (.715, .412), (.722, .421), (.65, .421)], '#9cbca3')
         self.create_text(w-24, 22, anchor='ne', text='CAM 03 / STAIRWELL B', fill='#b9c9bc',
                          font=(FONT, 10), tags=('art',))
+        self.draw_subject(w, h)
         self.tag_lower('art', 'menu')
         self.coords('menu', max(20, round(w * .07)), h / 2)
+        self.update_scan()
+
+    def draw_subject(self, width, height):
+        x = width * .69
+        y = height * .48
+        scale = min(width, height) / 650
+
+        def oval(left, top, right, bottom, color, outline=''):
+            return self.create_oval(x + left * scale, y + top * scale,
+                                    x + right * scale, y + bottom * scale,
+                                    fill=color, outline=outline, tags=('art',))
+
+        def polygon(points, color, outline=''):
+            coords = [coord for dx, dy in points for coord in (x + dx * scale, y + dy * scale)]
+            return self.create_polygon(*coords, fill=color, outline=outline, tags=('art',))
+
+        oval(-74, 172, 57, 194, '#183029')
+        polygon([(-15, 16), (-17, 31), (-48, 44), (-58, 105), (-45, 115),
+                 (-35, 79), (-33, 123), (-30, 182), (-9, 182), (-4, 123),
+                 (8, 181), (30, 181), (34, 113), (31, 76), (42, 117),
+                 (56, 105), (46, 44), (16, 31), (14, 16)], '#091511', '#4d6d5b')
+        self.head = oval(-23, -35, 23, 25, '#111e18', '#607c68')
+        self.heat = oval(-14, -26, 14, 11, '#eeaa59')
+        self.itemconfigure(self.heat, state='hidden')
+        self.scan_box = (x - 40 * scale, y - 49 * scale, x + 40 * scale, y + 35 * scale)
+        self.create_rectangle(*self.scan_box, outline='#83a795', dash=(4, 4), tags=('art',))
+        self.beam = self.create_line(0, 0, 0, 0, width=2, fill=GREEN, tags=('art',))
+        self.scan_label = self.create_text(x, min(height - 30, y + 221 * scale),
+                                           text='', fill=GREEN, justify='center',
+                                           font=(FONT, 11, 'bold'), tags=('art',))
+
+    def start_scan(self):
+        if self.scan_ticks:
+            return
+        if self.scan_result is not None:
+            self.warm_subject = not self.warm_subject
+        self.scan_result = None
+        if self.motion.get():
+            self.scan_ticks = 1
+            self.actions['Scan visitor'].configure(state='disabled')
+        else:
+            self.finish_scan()
+        self.update_scan()
+
+    def finish_scan(self):
+        self.scan_ticks = 0
+        self.scan_result = 'warm' if self.warm_subject else 'cold'
+        self.actions['Scan visitor'].configure(state='normal', text='Scan next visitor')
+
+    def update_scan(self):
+        if self.lamp is None:
+            return
+        self.itemconfigure(self.beam, state='hidden')
+        self.itemconfigure(self.heat, state='hidden')
+        self.itemconfigure(self.head, fill='#111e18')
+        color = GREEN
+        if self.scan_ticks:
+            left, top, right, bottom = self.scan_box
+            y = top + (bottom - top) * self.scan_ticks / self.scan_length
+            self.coords(self.beam, left, y, right, y)
+            self.itemconfigure(self.beam, state='normal')
+            status = 'THERMAL SWEEP'
+        elif self.scan_result == 'warm':
+            color = '#ffca78'
+            status = 'WARM SIGNATURE\nHUMAN'
+            self.itemconfigure(self.head, fill='#a64839')
+            self.itemconfigure(self.heat, fill='#ffca78', state='normal')
+        elif self.scan_result == 'cold':
+            color = '#a7d7ef'
+            status = 'COLD SIGNATURE\nANOMALY'
+            self.itemconfigure(self.head, fill='#345b72')
+        else:
+            status = 'FIGURE DETECTED'
+        self.itemconfigure(self.scan_label, text=status, fill=color)
 
     def advance(self):
-        if self.lamp is not None:
-            self.tick = (self.tick + 1) % 80
-            self.itemconfigure(self.lamp, fill=('#a6c6ae' if self.tick < 65 else '#74927d'))
+        if self.lamp is None:
+            return
+        self.tick += 1
+        self.itemconfigure(self.lamp, fill=corridor_light(self.tick))
+        self.itemconfigure(self.spill, fill='#253d31' if self.tick % 92 in range(67, 73)
+                           else '#355244')
+        if self.scan_ticks:
+            self.scan_ticks += 1
+            if self.scan_ticks >= self.scan_length:
+                self.finish_scan()
+            self.update_scan()
 
 
 class ScreeningApp(tk.Tk):
@@ -492,7 +587,7 @@ class ScreeningApp(tk.Tk):
                         font=(self.font_family, size, 'bold' if bold else 'normal'), **kw)
 
     def button(self, parent, text, command, accent=False):
-        return tk.Button(parent, text=text, command=command, bg=RED if accent else EDGE,
+        return tk.Button(parent, text=text, command=command, bg=GREEN if accent else EDGE,
                          fg=BG if accent else FG, activebackground=AMBER, activeforeground=BG,
                          font=(self.font_family, 10, 'bold'), relief='flat', cursor='hand2', padx=12, pady=9,
                          bd=0, highlightthickness=1, highlightbackground=EDGE,
@@ -552,7 +647,7 @@ class ScreeningApp(tk.Tk):
         for child in self.content.winfo_children():
             child.destroy()
         for name, button in self.nav.items():
-            button.configure(bg=SELECTED if name == page else PANEL, fg=RED if name == page else FG)
+            button.configure(bg=SELECTED if name == page else PANEL, fg=GREEN if name == page else FG)
         pages = dict(zip(PAGES, (self.overview, self.visitors, self.roster_page,
                                  self.queue_page, self.search_page, self.sort_page,
                                  self.benchmark_page)))
@@ -566,6 +661,9 @@ class ScreeningApp(tk.Tk):
             self.after_cancel(self.transition)
             self.transition = None
         self.progress.delete('all')
+        if not self.motion.get() and self.title_screen.scan_ticks:
+            self.title_screen.finish_scan()
+            self.title_screen.update_scan()
 
     def sweep(self, frame):
         self.transition = None
@@ -573,7 +671,7 @@ class ScreeningApp(tk.Tk):
         if frame < 16 and self.motion.get():
             width = self.progress.winfo_width()
             end = width * frame / 15
-            self.progress.create_rectangle(max(0, end - width / 3), 0, end, 2, fill=RED, outline='')
+            self.progress.create_rectangle(max(0, end - width / 3), 0, end, 2, fill=GREEN, outline='')
             self.transition = self.after(16, self.sweep, frame + 1)
 
     def animate_feed(self):
