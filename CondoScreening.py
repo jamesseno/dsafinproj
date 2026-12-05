@@ -1,0 +1,804 @@
+import csv
+import random
+import time
+
+# ==============================================================================
+# CONDO QUARANTINE & ANOMALY SCREENING SYSTEM
+# Theme: Japanese survival horror and analog surveillance
+# Course: Data Structures and Algorithms (2BSIT-2)
+# ==============================================================================
+
+class VisitorRecord:
+    def __init__(self, record_id, name, unit_or_zone, suspicion_score, status, notes):
+        self.record_id = int(record_id)
+        self.name = name
+        self.unit_or_zone = unit_or_zone
+        self.suspicion_score = int(suspicion_score)
+        self.status = status
+        self.notes = notes
+
+    def __repr__(self):
+        return (f"[ID:{self.record_id:06d} | {self.name:<20} | Zone:{self.unit_or_zone:<10} | "
+                f"Threat:{self.suspicion_score:03d} | {self.status}]")
+
+
+# ------------------------------------------------------------------------------
+# 1. CSV DATASET GENERATOR & ARRAY LOADER (Programmer: James)
+# ------------------------------------------------------------------------------
+FIRST_NAMES = [
+    "Rei", "Kuro", "Mio", "Mayu", "Sae", "Itsuki", "Ruka", "Misaki", "Choshiro",
+    "Yuri", "Ren", "Miu", "Haruka", "Kageri", "Amane", "Tsubaki", "Hina", "Kaito",
+    "Naomi", "Shinji", "Akira", "Yuki", "Sora", "Kenji", "Ayumi", "Takashi"
+]
+LAST_NAMES = [
+    "Kurosawa", "Amakura", "Hinasaki", "Minazuki", "Asou", "Kirishima", "Kozukata",
+    "Hojo", "Tachibana", "Sakaki", "Himuro", "Kuze", "Shiragiku", "Yomotsuki",
+    "Kashiwagi", "Mori", "Fujimoto", "Sato", "Takahashi", "Watanabe"
+]
+ZONES = ["Hallway-3F", "Stairwell-B", "Garage-P04", "Rooftop", "Unit-304", "Lobby", "Elevator-2"]
+STATUSES = ["HUMAN_VERIFIED", "SUSPECT", "ANOMALY_CONFIRMED", "UNSCREENED"]
+NOTES_LIST = [
+    "No reflection in mirror",
+    "Normal pulse and steady breathing",
+    "Cold skin, avoids flashlight beam",
+    "Repeats exact words heard in hallway",
+    "Carries old film camera, shaky hands",
+    "Footsteps silent on concrete stairs",
+    "Arrived after curfew from basement"
+]
+
+def generate_csv_dataset(filename="condo_screening_records.csv", count=1000):
+    if count < 0:
+        raise ValueError("Record count cannot be negative.")
+    rng = random.Random(42)
+    with open(filename, mode="w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["record_id", "name", "unit_or_zone", "suspicion_score", "status", "notes"])
+        cast_entries = [
+            (1001, "James Seno", "Unit-304", 12, "HUMAN_VERIFIED", "Unit host holding screening log"),
+            (1002, "Izer Molina", "Garage-P04", 89, "ANOMALY_CONFIRMED", "Claimed survivor; pulse stopped in garage"),
+            (1003, "Nathalie Alancado", "Hallway-3F", 95, "ANOMALY_CONFIRMED", "Lurking near corridor door; cold aura"),
+            (1004, "Princess Bea Roman", "Rooftop", 92, "ANOMALY_CONFIRMED", "Appeared on rooftop without using stairs"),
+            (1005, "Rei Kurosawa", "Stairwell-B", 34, "UNSCREENED", "Waiting on stairwell step 2 with camera"),
+        ]
+        for row in cast_entries[:count]:
+            writer.writerow(row)
+        for i in range(6, count + 1):
+            rec_id = 1000 + i
+            full_name = f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}"
+            zone = rng.choice(ZONES)
+            score = rng.randint(1, 100)
+            status = rng.choice(STATUSES)
+            note = rng.choice(NOTES_LIST)
+            writer.writerow([rec_id, full_name, zone, score, status, note])
+
+def load_records_to_array(filename="condo_screening_records.csv"):
+    records_array = []
+    with open(filename, mode="r", newline="", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            records_array.append(VisitorRecord(
+                row["record_id"], row["name"], row["unit_or_zone"],
+                row["suspicion_score"], row["status"], row["notes"]
+            ))
+    return records_array
+
+def search_by_name_string(records_array, query):
+    cleaned_query = query.strip().lower()
+    return [r for r in records_array if cleaned_query in r.name.lower()]
+
+
+# ------------------------------------------------------------------------------
+# 2. LINKED LIST, STACK (UNDO), AND QUEUE (DOOR LINE) (Structures: NJ)
+# ------------------------------------------------------------------------------
+class RosterNode:
+    def __init__(self, visitor):
+        self.visitor = visitor
+        self.next = None
+
+class SafeUnitLinkedList:
+    def __init__(self):
+        self.head = None
+        self.size = 0
+
+    def add_resident(self, visitor):
+        new_node = RosterNode(visitor)
+        if not self.head:
+            self.head = new_node
+        else:
+            current = self.head
+            while current.next:
+                current = current.next
+            current.next = new_node
+        self.size += 1
+
+    def remove_resident(self, record_id):
+        current = self.head
+        prev = None
+        while current:
+            if current.visitor.record_id == record_id:
+                if prev:
+                    prev.next = current.next
+                else:
+                    self.head = current.next
+                self.size -= 1
+                return current.visitor
+            prev = current
+            current = current.next
+        return None
+
+    def display_roster(self):
+        nodes = []
+        current = self.head
+        while current:
+            nodes.append(f"{current.visitor.name} (ID:{current.visitor.record_id})")
+            current = current.next
+        return " -> ".join(nodes) if nodes else "[Empty Unit Roster]"
+
+class ActionUndoStack:
+    def __init__(self):
+        self._stack = []
+
+    def push_action(self, action_type, visitor):
+        self._stack.append((action_type, visitor))
+
+    def pop_undo(self):
+        return self._stack.pop() if self._stack else None
+
+class StairwellQueue:
+    def __init__(self):
+        self._queue = []
+
+    def enqueue_visitor(self, visitor):
+        self._queue.append(visitor)
+
+    def dequeue_next(self):
+        return self._queue.pop(0) if self._queue else None
+
+    def view_line(self):
+        return [f"{v.name} (ID:{v.record_id})" for v in self._queue]
+
+
+# ------------------------------------------------------------------------------
+# 3. LINEAR SEARCH, BINARY SEARCH & O(N^2) SELECTION SORT (Searcher: Izer)
+# ------------------------------------------------------------------------------
+def linear_search_by_id(records_array, target_id):
+    comparisons = 0
+    for idx, record in enumerate(records_array):
+        comparisons += 1
+        if record.record_id == target_id:
+            return idx, record, comparisons
+    return -1, None, comparisons
+
+def binary_search_by_id(sorted_records, target_id):
+    low, high, comparisons = 0, len(sorted_records) - 1, 0
+    while low <= high:
+        comparisons += 1
+        mid = (low + high) // 2
+        if sorted_records[mid].record_id == target_id:
+            return mid, sorted_records[mid], comparisons
+        elif sorted_records[mid].record_id < target_id:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return -1, None, comparisons
+
+def selection_sort_by_threat(records_array):
+    arr = records_array[:]
+    n = len(arr)
+    for i in range(n):
+        min_idx = i
+        for j in range(i + 1, n):
+            if arr[j].suspicion_score < arr[min_idx].suspicion_score:
+                min_idx = j
+        arr[i], arr[min_idx] = arr[min_idx], arr[i]
+    return arr
+
+
+# ------------------------------------------------------------------------------
+# 4. O(N LOG N) MERGE SORT & SPEED BENCHMARK (Tester: Bea)
+# ------------------------------------------------------------------------------
+def merge_sort_by_threat(records_array):
+    if len(records_array) <= 1:
+        return records_array
+    mid = len(records_array) // 2
+    left_half = merge_sort_by_threat(records_array[:mid])
+    right_half = merge_sort_by_threat(records_array[mid:])
+    return _merge(left_half, right_half)
+
+def _merge(left, right):
+    merged = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i].suspicion_score <= right[j].suspicion_score:
+            merged.append(left[i])
+            i += 1
+        else:
+            merged.append(right[j])
+            j += 1
+    merged.extend(left[i:])
+    merged.extend(right[j:])
+    return merged
+
+def generate_synthetic_records(n):
+    rng = random.Random(100)
+    return [
+        VisitorRecord(2000 + i, f"Subject_{i}", "Condo-Sector", rng.randint(1, 100), "UNSCREENED", "Generated")
+        for i in range(n)
+    ]
+
+def run_speed_benchmarks():
+    sizes = [1000, 10000, 100000]
+    results = []
+    for n in sizes:
+        dataset = generate_synthetic_records(n)
+        t0 = time.perf_counter()
+        merge_sort_by_threat(dataset)
+        merge_ms = (time.perf_counter() - t0) * 1000.0
+
+        if n <= 10000:
+            t1 = time.perf_counter()
+            selection_sort_by_threat(dataset)
+            sel_ms = (time.perf_counter() - t1) * 1000.0
+            note = "Measured directly"
+        else:
+            t1 = time.perf_counter()
+            selection_sort_by_threat(dataset[:10000])
+            base_10k = (time.perf_counter() - t1) * 1000.0
+            sel_ms = base_10k * 100.0
+            note = "Projected from 10k (100x quadratic)"
+        results.append((n, sel_ms, merge_ms, note))
+    return results
+
+
+
+# 5. GRAPHICAL INTERFACE (standard library only)
+import tkinter as tk
+from tkinter import ttk, font as tkfont
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from collections import Counter
+import threading
+import queue
+
+BG = '#100e10'
+PANEL = '#1b171a'
+EDGE = '#382c32'
+FG = '#f3e5dc'
+MUTED = '#b6a6a7'
+GREEN = '#adc1a3'
+RED = '#f09b8c'
+AMBER = '#e2bd86'
+SELECTED = '#59363b'
+FONT = 'TkFixedFont'
+PAGES = (
+    'Overview', 'Visitor records', 'Safe unit roster', 'Stairwell queue',
+    'Search comparison', 'Sorting laboratory', 'Speed benchmark',
+)
+CREDITS = (
+    ('James Seno', 'CSV dataset generator and array loader'),
+    ('Nathalie Alancado (NJ)', 'Linked list, undo stack, and queue'),
+    ('Izer Molina', 'Linear and binary search, selection sort'),
+    ('Princess Bea Roman', 'Merge sort and benchmark testing'),
+)
+
+
+class SurveillanceFeed(tk.Canvas):
+    def __init__(self, parent):
+        super().__init__(parent, height=214, bg='#171416', highlightthickness=1,
+                         highlightbackground=EDGE, takefocus=False)
+        self.tick = 0
+        self.rain = []
+        self.bind('<Configure>', self.paint)
+
+    def paint(self, _event=None):
+        self.delete('all')
+        width, height = self.winfo_width(), self.winfo_height()
+        def point(x, y):
+            return (round(x * width), round(y * height))
+
+        def polygon(points, fill):
+            coords = [coord for x, y in points for coord in point(x, y)]
+            self.create_polygon(*coords, fill=fill)
+
+        self.create_rectangle(0, 0, width, height, fill='#21191c', outline='')
+        polygon([(0, 0), (.40, .24), (.69, .24), (1, 0)], '#141214')
+        polygon([(0, 1), (.40, .75), (.69, .75), (1, 1)], '#2c2324')
+        polygon([(0, 0), (.40, .24), (.40, .75), (0, 1)], '#312529')
+        polygon([(1, 0), (.69, .24), (.69, .75), (1, 1)], '#3d2a2e')
+        self.create_rectangle(*point(.48, .32), *point(.60, .75),
+                              fill='#0b0a0b', outline='#7b4a46', width=2)
+        for left, right, top, bottom in [(.10, .23, .18, .91), (.28, .35, .25, .81),
+                                          (.75, .81, .24, .84), (.88, .97, .13, .95)]:
+            self.create_rectangle(*point(left, top), *point(right, bottom),
+                                  fill='#191518', outline='#5f4042', width=2)
+        self.create_line(*point(.08, .99), *point(.45, .75), fill='#483438')
+        self.create_line(*point(.95, .99), *point(.64, .75), fill='#483438')
+        self.create_line(*point(.49, .22), *point(.61, .22), fill='#ad7062', width=3)
+        self.create_text(14, 13, anchor='nw', text='CAM 03  /  HALLWAY-3F',
+                         fill=FG, font=(FONT, 10, 'bold'))
+        self.create_text(width - 14, height - 13, anchor='se', text='UNIT 304',
+                         fill=MUTED, font=(FONT, 10))
+        for y in range(4, height, 5):
+            self.create_line(0, y, width, y, fill='#261e20')
+        self.rain.clear()
+        rng = random.Random(304)
+        for _ in range(54):
+            x, y, length = rng.random(), rng.random(), rng.randint(4, 12)
+            item = self.create_line(0, 0, 0, 0, fill=rng.choice(('#463538', '#514044', '#695053')))
+            self.rain.append((item, x, y, length))
+        self.scan = self.create_line(0, 0, 0, 0, fill='#5c4144', width=2)
+        self.signal = self.create_oval(width - 25, 15, width - 15, 25, fill=RED, outline='')
+        self.draw_motion()
+
+    def draw_motion(self):
+        width, height = self.winfo_width(), self.winfo_height()
+        for item, x, y, length in self.rain:
+            px = (x * width - self.tick) % width
+            py = (y * height + self.tick * 4) % height
+            self.coords(item, px, py, px - 3, py + length)
+        y = (self.tick * 2) % height
+        self.coords(self.scan, 0, y, width, y)
+        self.itemconfigure(self.signal, fill=RED if self.tick % 30 < 23 else '#744744')
+
+    def advance(self):
+        if self.rain:
+            self.tick += 1
+            self.draw_motion()
+
+
+class ScreeningApp(tk.Tk):
+    def __init__(self, records=None):
+        super().__init__()
+        self.title('Condo 304 | Quarantine & Anomaly Screening')
+        width = min(1240, self.winfo_screenwidth() - 30)
+        height = min(790, self.winfo_screenheight() - 80)
+        self.geometry(f'{width}x{height}')
+        self.minsize(min(width, 940), min(height, 590))
+        self.configure(bg=BG)
+        if records is None:
+            with TemporaryDirectory(prefix='condo-screening-') as directory:
+                path = Path(directory) / 'condo_screening_records.csv'
+                generate_csv_dataset(path, 1000)
+                records = load_records_to_array(path)
+        self.records = records
+        self.sorted_by_id = sorted(records, key=lambda r: r.record_id)
+        self.roster = SafeUnitLinkedList()
+        self.undo = ActionUndoStack()
+        self.line = StairwellQueue()
+        self.events = queue.Queue()
+        self.busy = False
+        self.page = ''
+        self.nav = {}
+        self.motion = tk.BooleanVar(value=True)
+        self.feed = None
+        self.transition = None
+        self.dialog = None
+        self.last_screened = None
+        self.sorted_by_score = None
+        self.status = tk.StringVar(value='SYSTEM ONLINE  /  Dataset loaded.')
+        self.style_ui()
+        self.build_shell()
+        self.show('Overview')
+        self.event_timer = self.after(100, self.poll_events)
+        self.feed_timer = self.after(45, self.animate_feed)
+        for index, page in enumerate(PAGES, 1):
+            self.bind(f'<Alt-Key-{index}>', lambda _event, p=page: self.show(p))
+        self.bind('<F1>', lambda _event: self.show_credits())
+
+    def style_ui(self):
+        default_font = tkfont.nametofont(FONT)
+        self.font_family = default_font.actual('family')
+        s = ttk.Style(self)
+        s.theme_use('clam')
+        s.configure('.', background=BG, foreground=FG, font=(self.font_family, 10))
+        s.configure('Treeview', background=PANEL, fieldbackground=PANEL, foreground=FG,
+                    rowheight=30, borderwidth=0, font=(self.font_family, 10))
+        s.configure('Treeview.Heading', background=EDGE, foreground=FG,
+                    relief='flat', font=(self.font_family, 10, 'bold'), padding=8)
+        s.map('Treeview', background=[('selected',SELECTED)], foreground=[('selected','#ffffff')])
+        s.map('Treeview.Heading', background=[('active',SELECTED)])
+        s.configure('Vertical.TScrollbar', background=EDGE, troughcolor=BG, bordercolor=BG, arrowcolor=FG)
+        s.configure('Horizontal.TScrollbar', background=EDGE, troughcolor=BG, bordercolor=BG, arrowcolor=FG)
+        s.configure('TCombobox', fieldbackground=PANEL, background=EDGE, foreground=FG, arrowcolor=GREEN)
+        s.map('TCombobox', fieldbackground=[('readonly',PANEL)], foreground=[('readonly',FG)])
+        self.option_add('*TCombobox*Listbox.background', PANEL)
+        self.option_add('*TCombobox*Listbox.foreground', FG)
+
+    def label(self, parent, text='', color=FG, size=11, bold=False, bg=None, **kw):
+        return tk.Label(parent, text=text, bg=bg or parent.cget('bg'), fg=color,
+                        font=(self.font_family, size, 'bold' if bold else 'normal'), **kw)
+
+    def button(self, parent, text, command, accent=False):
+        return tk.Button(parent, text=text, command=command, bg=RED if accent else EDGE,
+                         fg=BG if accent else FG, activebackground=AMBER, activeforeground=BG,
+                         font=(self.font_family, 10, 'bold'), relief='flat', cursor='hand2', padx=12, pady=9,
+                         bd=0, highlightthickness=1, highlightbackground=EDGE,
+                         highlightcolor=RED, takefocus=True)
+
+    def entry(self, parent, variable, width=19):
+        return tk.Entry(parent, textvariable=variable, width=width, bg=PANEL, fg=FG,
+                        insertbackground=GREEN, relief='flat', font=(self.font_family, 12),
+                        highlightthickness=1, highlightbackground=EDGE, highlightcolor=GREEN)
+
+    def build_shell(self):
+        top = tk.Frame(self, bg=PANEL, padx=20, pady=10)
+        top.pack(fill='x')
+        self.label(top, 'CONDO 304', RED, 17, True).pack(side='left')
+        self.label(top, 'Quarantine & Anomaly Screening', MUTED, 10).pack(side='left', padx=18)
+        self.button(top, 'Credits', self.show_credits).pack(side='right')
+        tk.Checkbutton(top, text='Motion', variable=self.motion, command=self.toggle_motion,
+                       bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL,
+                       activeforeground=FG, highlightcolor=RED).pack(side='right', padx=12)
+        self.progress = tk.Canvas(self, height=2, bg=EDGE, highlightthickness=0)
+        self.progress.pack(fill='x')
+        foot = tk.Frame(self, bg=PANEL, padx=15, pady=8)
+        foot.pack(side='bottom', fill='x')
+        self.label(foot, color=GREEN, size=10, textvariable=self.status, anchor='w').pack(fill='x')
+        main = tk.Frame(self, bg=BG)
+        main.pack(fill='both', expand=True)
+        side = tk.Frame(main, bg=PANEL, padx=12, pady=14)
+        side.pack(side='left', fill='y')
+        for name in PAGES:
+            button = self.button(side, name, lambda p=name: self.show(p))
+            button.configure(anchor='w', padx=10)
+            button.pack(fill='x', pady=2)
+            self.nav[name] = button
+        self.content = tk.Frame(main, bg=BG, padx=20, pady=14)
+        self.content.pack(side='left', fill='both', expand=True)
+
+    def show(self, page):
+        self.page = page
+        self.feed = None
+        for child in self.content.winfo_children():
+            child.destroy()
+        for name, button in self.nav.items():
+            button.configure(bg=SELECTED if name == page else PANEL, fg=RED if name == page else FG)
+        pages = dict(zip(PAGES, (self.overview, self.visitors, self.roster_page,
+                                 self.queue_page, self.search_page, self.sort_page,
+                                 self.benchmark_page)))
+        pages[page]()
+        self.toggle_motion()
+        if self.motion.get():
+            self.sweep(0)
+
+    def toggle_motion(self):
+        if self.transition is not None:
+            self.after_cancel(self.transition)
+            self.transition = None
+        self.progress.delete('all')
+
+    def sweep(self, frame):
+        self.transition = None
+        self.progress.delete('all')
+        if frame < 16 and self.motion.get():
+            width = self.progress.winfo_width()
+            end = width * frame / 15
+            self.progress.create_rectangle(max(0, end - width / 3), 0, end, 2, fill=RED, outline='')
+            self.transition = self.after(16, self.sweep, frame + 1)
+
+    def animate_feed(self):
+        if self.motion.get() and self.feed is not None:
+            self.feed.advance()
+        self.feed_timer = self.after(45, self.animate_feed)
+
+    def destroy(self):
+        for timer in (self.event_timer, self.feed_timer, self.transition):
+            if timer is not None:
+                self.after_cancel(timer)
+        super().destroy()
+
+    def heading(self, title, subtitle):
+        self.label(self.content, title, FG, 23, True).pack(anchor='w')
+        self.label(self.content, subtitle, MUTED, 10, wraplength=600,
+                   justify='left').pack(anchor='w', pady=(4, 12))
+
+    def show_dialog(self, title, lines):
+        if self.dialog is not None and self.dialog.winfo_exists():
+            self.dialog.destroy()
+        self.dialog = dialog = tk.Toplevel(self, bg=PANEL, padx=22, pady=18)
+        dialog.title(title)
+        dialog.transient(self)
+        self.label(dialog, title, RED, 18, True).pack(anchor='w', pady=(0, 10))
+        for line in lines:
+            self.label(dialog, line, wraplength=410, justify='left').pack(anchor='w', pady=3)
+        close = self.button(dialog, 'Close', dialog.destroy)
+        close.pack(anchor='e', pady=(12, 0))
+        dialog.bind('<Escape>', lambda _event: dialog.destroy())
+        dialog.grab_set()
+        close.focus_set()
+
+    def show_credits(self):
+        self.show_dialog('Programmer credits', ['Data Structures and Algorithms · 2BSIT-2',
+                         *(f'{name} — {role}' for name, role in CREDITS)])
+
+    def show_record(self, record):
+        self.show_dialog(record.name, [
+            f'Dossier {record.record_id:06d}  /  {record.unit_or_zone}',
+            f'{record.status.replace("_", " ")}  /  Score {record.suspicion_score}',
+            record.notes,
+        ])
+
+    def notify(self,text): self.status.set(text)
+
+    def table(self,parent,columns, height=10):
+        frame=tk.Frame(parent,bg=BG)
+        frame.pack(fill='both',expand=True,pady=(6,0))
+        frame.grid_rowconfigure(0,weight=1); frame.grid_columnconfigure(0,weight=1)
+        tree=ttk.Treeview(frame,columns=[x[0] for x in columns],show='headings',height=height,selectmode='browse')
+        for key,title,width in columns:
+            tree.heading(key,text=title); tree.column(key,width=width,minwidth=55,stretch=key in ('name','notes','note'),anchor='w')
+        y=ttk.Scrollbar(frame,orient='vertical',command=tree.yview)
+        x=ttk.Scrollbar(frame,orient='horizontal',command=tree.xview)
+        tree.configure(yscrollcommand=y.set,xscrollcommand=x.set)
+        tree.grid(row=0,column=0,sticky='nsew'); y.grid(row=0,column=1,sticky='ns'); x.grid(row=1,column=0,sticky='ew')
+        for tag,color in [('HUMAN_VERIFIED',GREEN),('SUSPECT',AMBER),('ANOMALY_CONFIRMED',RED),('UNSCREENED',MUTED)]:
+            tree.tag_configure(tag,foreground=color)
+        return tree
+
+    def record_table(self,parent):
+        tree = self.table(parent, [('id', 'ID', 65), ('name', 'Visitor', 176),
+                                   ('zone', 'Zone', 105), ('score', 'Score', 59),
+                                   ('status', 'Classification', 155), ('notes', 'Observation', 270)])
+        tree.bind('<Double-1>', lambda event: self.open_dossier(tree, tree.identify_row(event.y)))
+        tree.bind('<Return>', lambda _event: self.open_dossier(tree, tree.focus()))
+        return tree
+
+    def open_dossier(self, tree, row):
+        if row:
+            record_id = int(tree.item(row, 'values')[0])
+            _, record, _ = binary_search_by_id(self.sorted_by_id, record_id)
+            if record is not None:
+                self.show_record(record)
+
+    def fill_records(self,tree,records):
+        rows = tree.get_children()
+        if rows:
+            tree.delete(*rows)
+        for r in records:
+            tree.insert('','end',values=(r.record_id,r.name,r.unit_or_zone,r.suspicion_score,r.status,r.notes),tags=(r.status,))
+
+    def overview(self):
+        self.heading('Night watch', 'Unit 304 · Fictional screening archive')
+        self.feed = SurveillanceFeed(self.content)
+        self.feed.configure(height=145 if self.winfo_screenheight() < 800 else 205)
+        self.feed.pack(fill='x', pady=(0, 10))
+        counts=Counter(r.status for r in self.records)
+        stats=tk.Frame(self.content,bg=BG); stats.pack(fill='x')
+        for title,val,color in [('RECORDS',len(self.records),FG),('VERIFIED',counts['HUMAN_VERIFIED'],GREEN),('SUSPECT',counts['SUSPECT'],AMBER),('ANOMALIES',counts['ANOMALY_CONFIRMED'],RED),('UNSCREENED',counts['UNSCREENED'],MUTED)]:
+            card=tk.Frame(stats,bg=PANEL,padx=11,pady=12,highlightthickness=1,highlightbackground=EDGE)
+            card.pack(side='left',fill='x',expand=True,padx=(0,5))
+            self.label(card,title,MUTED,9,True).pack(anchor='w'); self.label(card,f'{val:,}',color,22,True).pack(anchor='w')
+        row=tk.Frame(self.content,bg=BG); row.pack(fill='x',pady=9)
+        self.label(row,f'UNIT ROSTER: {self.roster.size}    |    QUEUE: {len(self.line._queue)}    |    UNDO: {len(self.undo._stack)}',GREEN,11).pack(side='left')
+        self.label(self.content,'Initial records · Double-click to open a dossier',MUTED,10,True).pack(anchor='w')
+        self.fill_records(self.record_table(self.content),self.records[:5])
+
+    def visitors(self):
+        self.heading('Visitor records','ARRAY + STRING SEARCH  /  Browse and filter the generated CSV dataset.')
+        controls=tk.Frame(self.content,bg=BG); controls.pack(fill='x')
+        self.query=tk.StringVar(); self.filter_status=tk.StringVar(value='ALL')
+        self.label(controls, 'Name', MUTED, 10).pack(side='left', padx=(0, 6))
+        entry = self.entry(controls, self.query, 17)
+        entry.pack(side='left', ipady=7)
+        entry.bind('<Return>', lambda _event: self.filter_records())
+        ttk.Combobox(controls,textvariable=self.filter_status,values=['ALL']+STATUSES,state='readonly',width=20).pack(side='left',padx=8,ipady=5)
+        self.button(controls,'Search',self.filter_records,True).pack(side='left')
+        self.button(controls,'Reset',self.reset_filter).pack(side='left',padx=6)
+        self.match_text=tk.StringVar()
+        tk.Label(self.content,textvariable=self.match_text,bg=BG,fg=MUTED,font=(self.font_family,10),anchor='w').pack(fill='x',pady=(12,0))
+        self.visitor_tree=self.record_table(self.content)
+        self.query.trace_add('write',lambda *_:self.filter_records())
+        self.filter_status.trace_add('write',lambda *_:self.filter_records())
+        self.filter_records()
+
+    def reset_filter(self):
+        self.query.set(''); self.filter_status.set('ALL')
+
+    def filter_records(self):
+        results=search_by_name_string(self.records,self.query.get())
+        if self.filter_status.get()!='ALL': results=[r for r in results if r.status==self.filter_status.get()]
+        self.fill_records(self.visitor_tree,results)
+        self.match_text.set(f'{len(results):,} MATCHES / {len(self.records):,} RECORDS')
+
+    def get_record(self,var):
+        try: rid=int(var.get().strip())
+        except ValueError: self.notify('ERROR / Enter a numeric record ID.'); return None
+        _,rec,_=linear_search_by_id(self.records,rid)
+        if rec is None: self.notify(f'ERROR / ID {rid} not found.')
+        return rec
+
+    def roster_records(self):
+        out=[]; node=self.roster.head
+        while node: out.append(node.visitor); node=node.next
+        return out
+
+    def roster_page(self):
+        self.heading('Safe unit roster','LINKED LIST + LIFO STACK  /  Add, remove, and undo fictional screening decisions.')
+        row=tk.Frame(self.content,bg=BG); row.pack(fill='x')
+        self.roster_id=tk.StringVar(value='1001')
+        self.label(row,'Record ID',MUTED,10).pack(side='left',padx=(0,8))
+        self.entry(row,self.roster_id,10).pack(side='left',ipady=6,padx=(0,8))
+        self.button(row,'Admit',self.admit,True).pack(side='left',padx=(0,6))
+        self.button(row,'Remove',self.remove).pack(side='left',padx=(0,6))
+        self.button(row,'Undo last action',self.undo_last).pack(side='left')
+        self.roster_summary=tk.StringVar()
+        tk.Label(self.content,textvariable=self.roster_summary,bg=BG,fg=GREEN,font=(self.font_family,10),anchor='w',wraplength=720,justify='left').pack(fill='x',pady=(13,0))
+        self.roster_tree=self.record_table(self.content)
+        self.roster_tree.bind('<<TreeviewSelect>>',lambda e:self.pick_id(self.roster_tree,self.roster_id))
+        self.refresh_roster()
+
+    def pick_id(self,tree,var):
+        sel=tree.selection()
+        if sel: var.set(str(tree.item(sel[0],'values')[0]))
+
+    def refresh_roster(self):
+        self.fill_records(self.roster_tree,self.roster_records())
+        self.roster_summary.set(f'HEAD → {self.roster.size} NODE(S) → NULL     |     UNDO STACK: {len(self.undo._stack)}')
+
+    def admit(self):
+        r=self.get_record(self.roster_id)
+        if not r: return
+        if any(v.record_id==r.record_id for v in self.roster_records()): self.notify('Roster already contains that visitor.'); return
+        self.roster.add_resident(r); self.undo.push_action('ADMIT',r); self.refresh_roster(); self.notify(f'ADMITTED / {r.name}')
+
+    def remove(self):
+        r=self.get_record(self.roster_id)
+        if not r: return
+        # Save original index so undo restores the exact linked-list ordering.
+        previous=self.roster_records()
+        removed=self.roster.remove_resident(r.record_id)
+        if not removed: self.notify('Visitor is not in the roster.'); return
+        self.undo.push_action('REMOVE',(removed,previous.index(removed)))
+        self.refresh_roster(); self.notify(f'REMOVED / {r.name}')
+
+    def undo_last(self):
+        action=self.undo.pop_undo()
+        if not action: self.notify('Undo stack is empty.'); return
+        kind,r=action
+        if kind=='ADMIT': self.roster.remove_resident(r.record_id)
+        else:
+            r,index=r
+            node=RosterNode(r)
+            if index==0: node.next=self.roster.head; self.roster.head=node
+            else:
+                prev=self.roster.head
+                for _ in range(index-1): prev=prev.next
+                node.next=prev.next; prev.next=node
+            self.roster.size+=1
+        self.refresh_roster(); self.notify(f'UNDONE / {kind} / {r.name}')
+
+    def queue_page(self):
+        self.heading('Stairwell screening line','FIFO QUEUE  /  The first visitor in is the first visitor screened.')
+        row=tk.Frame(self.content,bg=BG); row.pack(fill='x')
+        self.queue_id=tk.StringVar(value='1005')
+        self.label(row,'Record ID',MUTED,10).pack(side='left',padx=(0,8))
+        self.entry(row,self.queue_id,10).pack(side='left',ipady=6,padx=(0,8))
+        self.button(row,'Enqueue',self.enqueue,True).pack(side='left',padx=(0,6))
+        self.button(row,'Screen next / Dequeue',self.dequeue).pack(side='left')
+        self.queue_summary=tk.StringVar(); tk.Label(self.content,textvariable=self.queue_summary,bg=BG,fg=GREEN,font=(self.font_family,10),anchor='w').pack(fill='x',pady=(13,0))
+        self.queue_tree = self.record_table(self.content)
+        self.queue_tree.bind('<<TreeviewSelect>>', lambda _event: self.pick_id(self.queue_tree, self.queue_id))
+        self.screened_button = self.button(self.content, 'View last screened', self.view_screened)
+        self.screened_button.pack(anchor='w', pady=(8, 0))
+        self.refresh_queue()
+
+    def view_screened(self):
+        if self.last_screened is not None:
+            self.show_record(self.last_screened)
+
+    def refresh_queue(self):
+        self.fill_records(self.queue_tree,self.line._queue)
+        first=self.line._queue[0].name if self.line._queue else 'EMPTY'
+        self.queue_summary.set(f'FRONT: {first}     |     WAITING: {len(self.line._queue)}')
+        self.screened_button.configure(state='normal' if self.last_screened else 'disabled')
+
+    def enqueue(self):
+        r=self.get_record(self.queue_id)
+        if not r: return
+        if any(v.record_id==r.record_id for v in self.line._queue): self.notify('Visitor already in the queue.'); return
+        self.line.enqueue_visitor(r); self.refresh_queue(); self.notify(f'QUEUED / {r.name}')
+
+    def dequeue(self):
+        record = self.line.dequeue_next()
+        if record is None:
+            self.notify('Queue is empty.')
+            return
+        self.last_screened = record
+        self.refresh_queue()
+        self.notify(f'NOW SCREENING / {record.name}')
+        self.view_screened()
+
+    def search_page(self):
+        self.heading('Search comparison','LINEAR O(n) vs BINARY O(log n)  /  Binary search uses a pre-sorted ID array.')
+        row=tk.Frame(self.content,bg=BG); row.pack(fill='x')
+        self.search_id=tk.StringVar(value='1999')
+        ent=self.entry(row,self.search_id,14); ent.pack(side='left',ipady=7)
+        self.button(row,'Compare algorithms',self.compare_search,True).pack(side='left',padx=8)
+        ent.bind('<Return>',lambda e:self.compare_search())
+        self.search_result=tk.StringVar(value='Enter a record ID to compare.')
+        tk.Label(self.content,textvariable=self.search_result,bg=PANEL,fg=GREEN,font=(self.font_family,13),justify='left',anchor='w',padx=15,pady=17).pack(fill='x',pady=15)
+        self.search_tree=self.record_table(self.content)
+
+    def compare_search(self):
+        try:
+            rid = int(self.search_id.get().strip())
+        except ValueError:
+            self.search_result.set('Enter a numeric record ID.')
+            self.fill_records(self.search_tree, [])
+            self.notify('ERROR / Enter a numeric ID.')
+            return
+        t=time.perf_counter(); i,r,c=linear_search_by_id(self.records,rid); lt=(time.perf_counter()-t)*1e6
+        t=time.perf_counter(); j,r2,d=binary_search_by_id(self.sorted_by_id,rid); bt=(time.perf_counter()-t)*1e6
+        self.search_result.set(f'LINEAR SEARCH  | Index: {i:>4} | Comparisons: {c:>4} | {lt:8.2f} µs\nBINARY SEARCH  | Index: {j:>4} | Comparisons: {d:>4} | {bt:8.2f} µs\n\n'+(f'MATCH FOUND: {r.name}' if r else 'NO MATCH FOUND'))
+        self.fill_records(self.search_tree,[r] if r else []); self.notify('SEARCH COMPLETE / Comparisons are exact; timings vary.')
+
+    def sort_page(self):
+        self.heading('Sorting laboratory','SELECTION O(n²) vs MERGE O(n log n)  /  Both sort the same full dataset by suspicion score.')
+        row=tk.Frame(self.content,bg=BG); row.pack(fill='x')
+        if not hasattr(self, 'sort_mode'):
+            self.sort_mode = tk.StringVar(value='Lowest score first')
+        direction = ttk.Combobox(row, textvariable=self.sort_mode,
+                                 values=['Lowest score first', 'Highest score first'],
+                                 state='readonly', width=21)
+        direction.pack(side='left', ipady=5)
+        direction.bind('<<ComboboxSelected>>', lambda _event: self.render_sort())
+        self.button(row,'Run both sorts',self.compare_sort,True).pack(side='left',padx=8)
+        if not hasattr(self, 'sort_result'):
+            self.sort_result = tk.StringVar(value='Ready to sort all records.')
+        tk.Label(self.content,textvariable=self.sort_result,bg=PANEL,fg=GREEN,font=(self.font_family,12),anchor='w',justify='left',padx=14,pady=12).pack(fill='x',pady=12)
+        self.sort_tree=self.record_table(self.content)
+        self.render_sort()
+
+    def compare_sort(self):
+        t=time.perf_counter(); a=selection_sort_by_threat(self.records); st=(time.perf_counter()-t)*1000
+        t=time.perf_counter(); b=merge_sort_by_threat(self.records); mt=(time.perf_counter()-t)*1000
+        same=[r.suspicion_score for r in a]==[r.suspicion_score for r in b]
+        self.sort_result.set(f'SELECTION: {st:.3f} ms     |     MERGE: {mt:.3f} ms\n{len(b):,} records sorted  /  Score order agrees: {"YES" if same else "NO"}')
+        self.sorted_by_score = b
+        self.render_sort()
+        self.notify('SORT COMPLETE / Original array unchanged.')
+
+    def render_sort(self):
+        if self.sorted_by_score is not None:
+            records = self.sorted_by_score
+            if self.sort_mode.get() == 'Highest score first':
+                records = reversed(records)
+            self.fill_records(self.sort_tree, records)
+
+    def benchmark_page(self):
+        self.heading('Speed benchmark','PERFORMANCE LAB  /  Test synthetic datasets of 1,000, 10,000 and 100,000 records.')
+        self.label(self.content,'Selection sort at 100,000 is projected from a measured 10,000-record run.\nAll merge sort timings and smaller selection timings are measured.',MUTED,10,justify='left').pack(anchor='w',pady=(0,12))
+        self.bench_button=self.button(self.content,'Run benchmark',self.start_benchmark,True); self.bench_button.pack(anchor='w')
+        if self.busy: self.bench_button.configure(state='disabled',text='Benchmark running...')
+        self.bench_tree=self.table(self.content,[('n','RECORDS',105),('selection','SELECTION (ms)',145),('merge','MERGE (ms)',145),('note','MEASUREMENT',280)])
+        if hasattr(self,'bench_results'): self.fill_bench()
+
+    def start_benchmark(self):
+        if self.busy:return
+        self.busy=True; self.bench_button.configure(state='disabled',text='Benchmark running...'); self.notify('BENCHMARK RUNNING / Other pages remain available.')
+        def worker():
+            try: self.events.put(('done',run_speed_benchmarks()))
+            except Exception as e: self.events.put(('error',str(e)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def poll_events(self):
+        try:
+            kind,result=self.events.get_nowait()
+            self.busy=False
+            if kind=='done':
+                self.bench_results=result; self.notify('BENCHMARK COMPLETE / 100k selection timing is projected.')
+                if self.page=='Speed benchmark': self.fill_bench()
+            else: self.notify('BENCHMARK ERROR / '+result)
+            if self.page=='Speed benchmark': self.bench_button.configure(state='normal',text='Run benchmark')
+        except queue.Empty: pass
+        self.event_timer = self.after(100, self.poll_events)
+
+    def fill_bench(self):
+        rows = self.bench_tree.get_children()
+        if rows:
+            self.bench_tree.delete(*rows)
+        for n,s,m,note in self.bench_results: self.bench_tree.insert('','end',values=(f'{n:,}',f'{s:,.3f}',f'{m:,.3f}',note))
+
+if __name__ == '__main__':
+    ScreeningApp().mainloop()
