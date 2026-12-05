@@ -227,34 +227,32 @@ def generate_synthetic_records(n):
         for i in range(n)
     ]
 
-def run_speed_benchmarks():
-    sizes = [1000, 10000, 100000]
+def run_speed_benchmarks(on_result=None):
     results = []
-    for n in sizes:
+    for n in (1000, 10000, 100000):
         dataset = generate_synthetic_records(n)
-        t0 = time.perf_counter()
-        merge_sort_by_threat(dataset)
-        merge_ms = (time.perf_counter() - t0) * 1000.0
+        start = time.perf_counter()
+        merged = merge_sort_by_threat(dataset)
+        merge_ms = (time.perf_counter() - start) * 1000.0
 
-        if n <= 10000:
-            t1 = time.perf_counter()
-            selection_sort_by_threat(dataset)
-            sel_ms = (time.perf_counter() - t1) * 1000.0
-            note = "Measured directly"
-        else:
-            t1 = time.perf_counter()
-            selection_sort_by_threat(dataset[:10000])
-            base_10k = (time.perf_counter() - t1) * 1000.0
-            sel_ms = base_10k * 100.0
-            note = "Projected from 10k (100x quadratic)"
-        results.append((n, sel_ms, merge_ms, note))
+        start = time.perf_counter()
+        selected = selection_sort_by_threat(dataset)
+        selection_ms = (time.perf_counter() - start) * 1000.0
+
+        expected = sorted(record.suspicion_score for record in dataset)
+        for output in (selected, merged):
+            if [record.suspicion_score for record in output] != expected:
+                raise RuntimeError(f"Incorrect sort output for {n:,} records.")
+        row = (n, selection_ms, merge_ms, "Measured directly")
+        results.append(row)
+        if on_result is not None:
+            on_result(row)
     return results
-
 
 
 # 5. GRAPHICAL INTERFACE (standard library only)
 import tkinter as tk
-from tkinter import ttk, font as tkfont
+from tkinter import filedialog, ttk, font as tkfont
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from collections import Counter
@@ -347,6 +345,84 @@ class SurveillanceFeed(tk.Canvas):
             self.draw_motion()
 
 
+class TitleScreen(tk.Canvas):
+    """Original corridor artwork and keyboard-accessible menu."""
+
+    def __init__(self, app):
+        super().__init__(app, bg='#0b1715', highlightthickness=0, takefocus=False)
+        self.tick = 0
+        self.lamp = None
+        menu = tk.Frame(self, bg='#0b1715', padx=22, pady=20)
+        app.label(menu, 'CONDO 304', '#e0e7d7', 45, True).pack(anchor='w')
+        app.label(menu, 'QUARANTINE & ANOMALY SCREENING', '#a7beab', 11, True).pack(
+            anchor='w', pady=(0, 22))
+        self.actions = {}
+        for label, command in (
+            ('Enter the terminal', app.enter_terminal),
+            ('Credits', app.show_credits),
+            ('Exit', app.destroy),
+        ):
+            button = app.button(menu, label, command)
+            button.configure(anchor='w', bg='#20382f', fg='#e0e7d7',
+                             highlightbackground='#426553', highlightcolor='#b9dcbd',
+                             activebackground='#b9dcbd')
+            button.pack(fill='x', pady=3)
+            button.bind('<Return>', lambda _event, action=button: action.invoke())
+            self.actions[label] = button
+
+        tk.Checkbutton(menu, text='Motion', variable=app.motion, command=app.toggle_motion,
+                       fg='#b9c9bc', bg='#0b1715', selectcolor='#20382f',
+                       activebackground='#0b1715', activeforeground='#e0e7d7',
+                       highlightcolor='#b9dcbd').pack(anchor='w', pady=(12, 0))
+        self.create_window(30, 0, window=menu, anchor='w', tags=('menu',))
+        self.bind('<Configure>', self.paint)
+
+    def paint(self, event):
+        self.delete('art')
+        w, h = event.width, event.height
+
+        def shape(points, color):
+            coords = [coordinate for x, y in points for coordinate in (x * w, y * h)]
+            return self.create_polygon(*coords, fill=color, tags=('art',))
+
+        def stroke(x1, y1, x2, y2, color, width=1):
+            self.create_line(x1*w, y1*h, x2*w, y2*h, fill=color, width=width, tags=('art',))
+
+        shape([(0, 0), (1, 0), (.76, .42), (.62, .42)], '#172823')
+        shape([(0, 1), (1, 1), (.76, .66), (.62, .66)], '#20372e')
+        shape([(1, 0), (.76, .42), (.76, .66), (1, 1)], '#2c493d')
+        shape([(0, 0), (.62, .42), (.62, .66), (0, 1)], '#12231d')
+        shape([(.62, .42), (.76, .42), (.76, .66), (.62, .66)], '#344e43')
+        shape([(.65, .45), (.721, .45), (.721, .66), (.65, .66)], '#101d19')
+        shape([(.66, .475), (.711, .475), (.711, .66), (.66, .66)], '#5c806b')
+        shape([(.66, .66), (.711, .66), (.83, 1), (.50, 1)], '#355244')
+        for left, right, ceiling, floor in ((.79, .83, .36, .77), (.87, .94, .23, .91)):
+            shape([(left, ceiling), (right, ceiling-.08), (right, floor),
+                   (left, floor-.07)], '#142720')
+            stroke(left, ceiling, left, floor-.07, '#486656', 2)
+        for y in (.72, .78, .86, .96):
+            stroke(.46, y, 1, y, '#192e25')
+        for x in (.35, .56, .72, .90, 1.1):
+            stroke(.69, .66, x, 1, '#192e25')
+        for y in range(0, h, 4):
+            self.create_line(0, y, w, y, fill='#162620', tags=('art',))
+        rng = random.Random(304)
+        for _ in range(270):
+            x, y = rng.randrange(w), rng.randrange(h)
+            self.create_line(x, y, x + rng.randrange(1, 19), y,
+                             fill=rng.choice(('#254037', '#30483e', '#11211b')), tags=('art',))
+        self.lamp = shape([(.657, .412), (.715, .412), (.722, .421), (.65, .421)], '#9cbca3')
+        self.create_text(w-24, 22, anchor='ne', text='CAM 03 / STAIRWELL B', fill='#b9c9bc',
+                         font=(FONT, 10), tags=('art',))
+        self.tag_lower('art', 'menu')
+        self.coords('menu', max(20, round(w * .07)), h / 2)
+
+    def advance(self):
+        if self.lamp is not None:
+            self.tick = (self.tick + 1) % 80
+            self.itemconfigure(self.lamp, fill=('#a6c6ae' if self.tick < 65 else '#74927d'))
+
+
 class ScreeningApp(tk.Tk):
     def __init__(self, records=None):
         super().__init__()
@@ -356,18 +432,22 @@ class ScreeningApp(tk.Tk):
         self.geometry(f'{width}x{height}')
         self.minsize(min(width, 940), min(height, 590))
         self.configure(bg=BG)
-        if records is None:
+        self.loaded_from_csv = records is None
+        if self.loaded_from_csv:
             with TemporaryDirectory(prefix='condo-screening-') as directory:
                 path = Path(directory) / 'condo_screening_records.csv'
                 generate_csv_dataset(path, 1000)
                 records = load_records_to_array(path)
         self.records = records
+        self.array_indexes = {record: index for index, record in enumerate(records)}
         self.sorted_by_id = sorted(records, key=lambda r: r.record_id)
         self.roster = SafeUnitLinkedList()
         self.undo = ActionUndoStack()
         self.line = StairwellQueue()
         self.events = queue.Queue()
         self.busy = False
+        self.bench_results = []
+        self.bench_complete = False
         self.page = ''
         self.nav = {}
         self.motion = tk.BooleanVar(value=True)
@@ -376,10 +456,12 @@ class ScreeningApp(tk.Tk):
         self.dialog = None
         self.last_screened = None
         self.sorted_by_score = None
-        self.status = tk.StringVar(value='SYSTEM ONLINE  /  Dataset loaded.')
+        source = 'CSV loaded into array' if self.loaded_from_csv else 'Array loaded'
+        self.status = tk.StringVar(value=f'{source}  /  {len(records):,} visitor records')
         self.style_ui()
         self.build_shell()
-        self.show('Overview')
+        self.title_screen = TitleScreen(self)
+        self.show_title()
         self.event_timer = self.after(100, self.poll_events)
         self.feed_timer = self.after(45, self.animate_feed)
         for index, page in enumerate(PAGES, 1):
@@ -421,8 +503,19 @@ class ScreeningApp(tk.Tk):
                         insertbackground=GREEN, relief='flat', font=(self.font_family, 12),
                         highlightthickness=1, highlightbackground=EDGE, highlightcolor=GREEN)
 
+    def show_title(self):
+        self.toggle_motion()
+        self.shell.pack_forget()
+        self.title_screen.pack(fill='both', expand=True)
+        self.title_screen.actions['Enter the terminal'].focus_set()
+
+    def enter_terminal(self):
+        self.show(self.page or 'Overview')
+        self.nav[self.page].focus_set()
+
     def build_shell(self):
-        top = tk.Frame(self, bg=PANEL, padx=20, pady=10)
+        self.shell = tk.Frame(self, bg=BG)
+        top = tk.Frame(self.shell, bg=PANEL, padx=20, pady=10)
         top.pack(fill='x')
         self.label(top, 'CONDO 304', RED, 17, True).pack(side='left')
         self.label(top, 'Quarantine & Anomaly Screening', MUTED, 10).pack(side='left', padx=18)
@@ -430,12 +523,12 @@ class ScreeningApp(tk.Tk):
         tk.Checkbutton(top, text='Motion', variable=self.motion, command=self.toggle_motion,
                        bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL,
                        activeforeground=FG, highlightcolor=RED).pack(side='right', padx=12)
-        self.progress = tk.Canvas(self, height=2, bg=EDGE, highlightthickness=0)
+        self.progress = tk.Canvas(self.shell, height=2, bg=EDGE, highlightthickness=0)
         self.progress.pack(fill='x')
-        foot = tk.Frame(self, bg=PANEL, padx=15, pady=8)
+        foot = tk.Frame(self.shell, bg=PANEL, padx=15, pady=8)
         foot.pack(side='bottom', fill='x')
         self.label(foot, color=GREEN, size=10, textvariable=self.status, anchor='w').pack(fill='x')
-        main = tk.Frame(self, bg=BG)
+        main = tk.Frame(self.shell, bg=BG)
         main.pack(fill='both', expand=True)
         side = tk.Frame(main, bg=PANEL, padx=12, pady=14)
         side.pack(side='left', fill='y')
@@ -444,10 +537,16 @@ class ScreeningApp(tk.Tk):
             button.configure(anchor='w', padx=10)
             button.pack(fill='x', pady=2)
             self.nav[name] = button
+        self.button(side, 'Main menu', self.show_title).pack(fill='x', pady=(12, 2))
         self.content = tk.Frame(main, bg=BG, padx=20, pady=14)
         self.content.pack(side='left', fill='both', expand=True)
 
     def show(self, page):
+        if self.title_screen.winfo_manager():
+            self.title_screen.pack_forget()
+            self.shell.pack(fill='both', expand=True)
+            if self.page == page:
+                return
         self.page = page
         self.feed = None
         for child in self.content.winfo_children():
@@ -478,8 +577,11 @@ class ScreeningApp(tk.Tk):
             self.transition = self.after(16, self.sweep, frame + 1)
 
     def animate_feed(self):
-        if self.motion.get() and self.feed is not None:
-            self.feed.advance()
+        if self.motion.get():
+            if self.title_screen.winfo_manager():
+                self.title_screen.advance()
+            elif self.feed is not None:
+                self.feed.advance()
         self.feed_timer = self.after(45, self.animate_feed)
 
     def destroy(self):
@@ -536,17 +638,20 @@ class ScreeningApp(tk.Tk):
             tree.tag_configure(tag,foreground=color)
         return tree
 
-    def record_table(self,parent):
-        tree = self.table(parent, [('id', 'ID', 65), ('name', 'Visitor', 176),
+    def record_table(self, parent, show_index=False):
+        columns = [('id', 'ID', 65), ('name', 'Visitor', 176),
                                    ('zone', 'Zone', 105), ('score', 'Score', 59),
-                                   ('status', 'Classification', 155), ('notes', 'Observation', 270)])
+                                   ('status', 'Classification', 155), ('notes', 'Observation', 270)]
+        if show_index:
+            columns.insert(0, ('index', 'Index', 58))
+        tree = self.table(parent, columns)
         tree.bind('<Double-1>', lambda event: self.open_dossier(tree, tree.identify_row(event.y)))
         tree.bind('<Return>', lambda _event: self.open_dossier(tree, tree.focus()))
         return tree
 
     def open_dossier(self, tree, row):
         if row:
-            record_id = int(tree.item(row, 'values')[0])
+            record_id = int(tree.set(row, 'id'))
             _, record, _ = binary_search_by_id(self.sorted_by_id, record_id)
             if record is not None:
                 self.show_record(record)
@@ -555,8 +660,13 @@ class ScreeningApp(tk.Tk):
         rows = tree.get_children()
         if rows:
             tree.delete(*rows)
-        for r in records:
-            tree.insert('','end',values=(r.record_id,r.name,r.unit_or_zone,r.suspicion_score,r.status,r.notes),tags=(r.status,))
+        show_index = 'index' in tree['columns']
+        for record in records:
+            values = (record.record_id, record.name, record.unit_or_zone,
+                      record.suspicion_score, record.status, record.notes)
+            if show_index:
+                values = (self.array_indexes[record], *values)
+            tree.insert('', 'end', values=values, tags=(record.status,))
 
     def overview(self):
         self.heading('Night watch', 'Unit 304 · Fictional screening archive')
@@ -575,7 +685,9 @@ class ScreeningApp(tk.Tk):
         self.fill_records(self.record_table(self.content),self.records[:5])
 
     def visitors(self):
-        self.heading('Visitor records','ARRAY + STRING SEARCH  /  Browse and filter the generated CSV dataset.')
+        source = 'CSV loaded into Python list' if self.loaded_from_csv else 'Python list loaded'
+        self.heading('Visitor records', f'{source} · {len(self.records):,} rows. Index starts at 0.')
+        self.button(self.content, 'Save dataset CSV', self.export_dataset).pack(anchor='w', pady=(0, 8))
         controls=tk.Frame(self.content,bg=BG); controls.pack(fill='x')
         self.query=tk.StringVar(); self.filter_status=tk.StringVar(value='ALL')
         self.label(controls, 'Name', MUTED, 10).pack(side='left', padx=(0, 6))
@@ -587,10 +699,32 @@ class ScreeningApp(tk.Tk):
         self.button(controls,'Reset',self.reset_filter).pack(side='left',padx=6)
         self.match_text=tk.StringVar()
         tk.Label(self.content,textvariable=self.match_text,bg=BG,fg=MUTED,font=(self.font_family,10),anchor='w').pack(fill='x',pady=(12,0))
-        self.visitor_tree=self.record_table(self.content)
+        self.visitor_tree = self.record_table(self.content, show_index=True)
         self.query.trace_add('write',lambda *_:self.filter_records())
         self.filter_status.trace_add('write',lambda *_:self.filter_records())
         self.filter_records()
+
+    def save_csv(self, title, filename, headers, rows):
+        path = filedialog.asksaveasfilename(parent=self, title=title,
+                                           initialfile=filename, defaultextension='.csv',
+                                           filetypes=[('CSV files', '*.csv')])
+        if not path:
+            return
+        try:
+            with open(path, 'w', encoding='utf-8', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow(headers)
+                writer.writerows(rows)
+        except OSError as error:
+            self.notify(f'CSV export failed / {error}')
+            return
+        self.notify(f'CSV saved / {Path(path).name}')
+
+    def export_dataset(self):
+        self.save_csv('Save visitor dataset', 'condo_screening_records.csv',
+                      ('record_id', 'name', 'unit_or_zone', 'suspicion_score', 'status', 'notes'),
+                      ((r.record_id, r.name, r.unit_or_zone, r.suspicion_score, r.status, r.notes)
+                       for r in self.records))
 
     def reset_filter(self):
         self.query.set(''); self.filter_status.set('ALL')
@@ -599,7 +733,8 @@ class ScreeningApp(tk.Tk):
         results=search_by_name_string(self.records,self.query.get())
         if self.filter_status.get()!='ALL': results=[r for r in results if r.status==self.filter_status.get()]
         self.fill_records(self.visitor_tree,results)
-        self.match_text.set(f'{len(results):,} MATCHES / {len(self.records):,} RECORDS')
+        label = 'MATCH' if len(results) == 1 else 'MATCHES'
+        self.match_text.set(f'{len(results):,} {label} / {len(self.records):,} RECORDS')
 
     def get_record(self,var):
         try: rid=int(var.get().strip())
@@ -767,38 +902,87 @@ class ScreeningApp(tk.Tk):
             self.fill_records(self.sort_tree, records)
 
     def benchmark_page(self):
-        self.heading('Speed benchmark','PERFORMANCE LAB  /  Test synthetic datasets of 1,000, 10,000 and 100,000 records.')
-        self.label(self.content,'Selection sort at 100,000 is projected from a measured 10,000-record run.\nAll merge sort timings and smaller selection timings are measured.',MUTED,10,justify='left').pack(anchor='w',pady=(0,12))
-        self.bench_button=self.button(self.content,'Run benchmark',self.start_benchmark,True); self.bench_button.pack(anchor='w')
-        if self.busy: self.bench_button.configure(state='disabled',text='Benchmark running...')
-        self.bench_tree=self.table(self.content,[('n','RECORDS',105),('selection','SELECTION (ms)',145),('merge','MERGE (ms)',145),('note','MEASUREMENT',280)])
-        if hasattr(self,'bench_results'): self.fill_bench()
+        self.heading('Speed benchmark', 'Measure both sorts on the same synthetic inputs at 1,000, 10,000 and 100,000 records.')
+        controls = tk.Frame(self.content, bg=BG)
+        controls.pack(fill='x')
+        self.bench_button = self.button(controls, 'Run benchmark', self.start_benchmark, True)
+        self.bench_button.pack(side='left')
+        self.bench_export = self.button(controls, 'Save results CSV', self.export_benchmark)
+        self.bench_export.pack(side='left', padx=8)
+        self.bench_summary = self.label(self.content, color=MUTED, size=10, justify='left',
+                                        wraplength=600)
+        self.bench_summary.pack(anchor='w', pady=(10, 2))
+        self.bench_tree = self.table(self.content, [
+            ('n', 'Records', 95), ('selection', 'Selection (ms)', 139),
+            ('merge', 'Merge (ms)', 123), ('note', 'Faster sort', 180),
+        ])
+        self.fill_bench()
+
+    def export_benchmark(self):
+        if self.bench_complete:
+            self.save_csv('Save benchmark results', 'condo_benchmark.csv',
+                          ('records', 'selection_ms', 'merge_ms', 'measurement'),
+                          self.bench_results)
 
     def start_benchmark(self):
-        if self.busy:return
-        self.busy=True; self.bench_button.configure(state='disabled',text='Benchmark running...'); self.notify('BENCHMARK RUNNING / Other pages remain available.')
+        if self.busy:
+            return
+        self.busy = True
+        self.bench_complete = False
+        self.bench_results.clear()
+        self.fill_bench()
+        self.notify('BENCHMARK RUNNING / Other pages remain available.')
+
         def worker():
-            try: self.events.put(('done',run_speed_benchmarks()))
-            except Exception as e: self.events.put(('error',str(e)))
-        threading.Thread(target=worker,daemon=True).start()
+            try:
+                run_speed_benchmarks(lambda row: self.events.put(('row', row)))
+            except Exception as error:
+                self.events.put(('error', str(error)))
+            else:
+                self.events.put(('done', None))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def poll_events(self):
-        try:
-            kind,result=self.events.get_nowait()
-            self.busy=False
-            if kind=='done':
-                self.bench_results=result; self.notify('BENCHMARK COMPLETE / 100k selection timing is projected.')
-                if self.page=='Speed benchmark': self.fill_bench()
-            else: self.notify('BENCHMARK ERROR / '+result)
-            if self.page=='Speed benchmark': self.bench_button.configure(state='normal',text='Run benchmark')
-        except queue.Empty: pass
+        while True:
+            try:
+                kind, result = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if kind == 'row':
+                self.bench_results.append(result)
+            else:
+                self.busy = False
+                self.bench_complete = kind == 'done'
+                if self.bench_complete:
+                    self.notify('BENCHMARK COMPLETE / Both sorts verified at all three sizes.')
+                else:
+                    self.notify(f'BENCHMARK ERROR / {result}')
+            if self.page == 'Speed benchmark':
+                self.fill_bench()
         self.event_timer = self.after(100, self.poll_events)
 
     def fill_bench(self):
         rows = self.bench_tree.get_children()
         if rows:
             self.bench_tree.delete(*rows)
-        for n,s,m,note in self.bench_results: self.bench_tree.insert('','end',values=(f'{n:,}',f'{s:,.3f}',f'{m:,.3f}',note))
+        for n, selection, merge, _ in self.bench_results:
+            if selection == merge:
+                winner = 'Tie'
+            else:
+                winner = 'Merge' if merge < selection else 'Selection'
+            self.bench_tree.insert('', 'end', values=(f'{n:,}', f'{selection:,.3f}', f'{merge:,.3f}', winner))
+        self.bench_button.configure(state='disabled' if self.busy else 'normal',
+                                    text='Benchmark running...' if self.busy else 'Run benchmark')
+        self.bench_export.configure(state='normal' if self.bench_complete else 'disabled')
+        if self.busy:
+            summary = f'{len(self.bench_results)}/3 sizes finished. Selection sort at 100,000 can take several minutes.'
+        elif self.bench_complete:
+            summary = '3/3 sizes measured and verified. Save the results for your report.'
+        else:
+            summary = 'The 100,000-record selection sort can take several minutes.'
+        self.bench_summary.configure(text=summary)
+
 
 if __name__ == '__main__':
     ScreeningApp().mainloop()
