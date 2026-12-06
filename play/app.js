@@ -3,6 +3,7 @@ import { binarySearch, linearSearch, compareSorts, Roster } from './algorithms.j
 
 const app = document.querySelector('#app');
 const dossier = document.querySelector('#dossier');
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const recordById = new Map(records.map((record, index) => [record.record_id, { ...record, index }]));
 const archive = [...recordById.values()];
 const sortedById = [...archive].sort((a, b) => a.record_id - b.record_id);
@@ -19,6 +20,10 @@ let sortRun;
 let benchmarkWorker;
 let benchmarkStatus = '';
 let benchmarkResults = [];
+const classifications = [
+  ['VERIFIED', 'HUMAN_VERIFIED'], ['SUSPECT', 'SUSPECT'],
+  ['ANOMALIES', 'ANOMALY_CONFIRMED'], ['UNSCREENED', 'UNSCREENED'],
+];
 
 const terminalPages = {
   terminal: 'Overview',
@@ -30,14 +35,17 @@ const terminalPages = {
   benchmark: 'Speed benchmark',
   guide: 'Anomaly Symptoms',
 };
-const symptomImage = (name, flagged) => `assets/${name.toLowerCase().replaceAll(' ', '-')}-${flagged ? 'flagged' : 'clear'}.webp`;
+const symptomImage = (name, flagged) => `assets/${name.toLowerCase().replace(/ /g, '-')}-${flagged ? 'flagged' : 'clear'}.webp`;
 const motionControl = () => `<label class="motion"><input type="checkbox" data-motion ${motion ? 'checked' : ''}> Motion</label>`;
-const scene = () => `assets/stairwell-${scan.anomaly ? 'anomaly' : 'visitor'}.webp`;
-const statusText = status => status.replaceAll('_', ' ');
+function scene() {
+  if (!scan.anomaly) return 'assets/stairwell-visitor.webp';
+  return scan.started ? 'assets/stairwell-anomaly.webp' : 'assets/stairwell-woman.webp';
+}
+const statusText = status => status.replace(/_/g, ' ');
 const title = (name, description) => `<h1 tabindex="-1">${name}</h1><p class="subhead">${description}</p>`;
 const button = (label, action, style = '') => `<button type="button" data-action="${action}" class="${style}">${label}</button>`;
 const message = () => '<p class="result" id="notice" role="status"></p>';
-const idInput = value => `<label class="field">Record ID<input id="record-id" type="number" step="1" value="${value}" required></label>`;
+const idInput = value => `<label class="field">Record ID<input id="record-id" name="record-id" type="text" inputmode="numeric" autocomplete="off" value="${value}"></label>`;
 
 function currentPage() {
   return location.hash.slice(1) || 'home';
@@ -50,8 +58,9 @@ function homePage() {
   return `<section class="hero ${scanTimer ? 'scanning' : ''}" ${currentPage() === 'inspection' ? 'inert aria-hidden="true"' : ''}>
     <div class="scene">
       <img src="${scene()}" alt="">
-      <div class="camera-overlay ${scan.anomaly ? 'alert' : ''}" aria-live="polite">
-        <div class="reticle"></div><div class="camera-status">${cameraStatus}</div>
+      <div class="camera-overlay ${scan.anomaly ? 'alert' : ''}">
+        <button type="button" class="reticle" data-action="start-scan" aria-label="${label} in camera view" ${scanTimer ? 'disabled' : ''}></button>
+        <div class="camera-status" role="status">${cameraStatus}</div>
       </div>
     </div>
     <div class="scanlines" aria-hidden="true"></div>
@@ -70,6 +79,14 @@ function homePage() {
   </section>`;
 }
 
+function finishScan() {
+  clearTimeout(scanTimer);
+  scanTimer = null;
+  scan.started = true;
+  if (currentPage() === 'inspection') render(true);
+  else location.hash = 'inspection';
+}
+
 function beginScan() {
   if (scanTimer) return;
   const nextVisitor = Boolean(scan.decision);
@@ -80,20 +97,14 @@ function beginScan() {
     scan.selected = null;
     scan.findings.clear();
   }
-  const showInspection = () => {
-    scanTimer = null;
-    scan.started = true;
-    if (currentPage() === 'inspection') render(true);
-    else location.hash = 'inspection';
-  };
   if (!scan.started && motion) {
-    scanTimer = setTimeout(showInspection, 1350);
+    scanTimer = setTimeout(finishScan, 1350);
     if (currentPage() === 'inspection') location.hash = 'home';
     else render();
-  } else showInspection();
+  } else finishScan();
 }
 
-function inspectionPage() {
+function inspectionContent() {
   if (!scan.started) scan.started = true;
   const complete = scan.findings.size === inspectionChecks.length;
   const selected = inspectionChecks.find(([name]) => name === scan.selected);
@@ -111,8 +122,7 @@ function inspectionPage() {
     : `${selected ? `<h3>${scan.selected}</h3>` : ''}
        <img class="${selected ? 'close-up' : 'portrait'}" src="${image}" alt="${selected ? scan.selected + ' camera illustration' : 'Stairwell camera view of the visitor'}">
        <p class="${selected && scan.anomaly ? 'alert' : ''}">${reading}</p>`;
-  return `<dialog id="inspection" aria-labelledby="inspection-title">
-    <a class="button quiet inspection-close" href="#home" aria-label="Close inspection">×</a>
+  return `<a class="button quiet inspection-close" href="#home" aria-label="Close inspection">×</a>
     <h2 id="inspection-title" tabindex="-1">Visitor inspection</h2>
     <p class="subhead">${scan.anomaly ? 'Visitor 02 · No heat return' : 'Visitor 01 · Warm return'}</p>
     <div class="inspection-grid">
@@ -122,8 +132,7 @@ function inspectionPage() {
     <p class="subhead inspection-progress">${scan.findings.size}/${inspectionChecks.length} checks complete · ${scan.anomaly ? scan.findings.size : 0} symptoms flagged</p>
     ${complete ? `<p class="verdict ${scan.anomaly ? 'alert' : ''}" role="status">${verdict}</p>` : ''}
     ${complete && !scan.decision ? button(scan.anomaly ? 'Lock the door' : 'Let visitor in', 'decide', scan.anomaly ? 'danger' : 'primary') : ''}
-    ${scan.decision ? button('Scan next visitor', 'start-scan', 'primary') : ''}
-  </dialog>`;
+    ${scan.decision ? button('Scan next visitor', 'start-scan', 'primary') : ''}`;
 }
 
 function guidePage() {
@@ -133,23 +142,19 @@ function guidePage() {
     ).join('')}</div>`;
 }
 
-function recordTable(rows, empty = 'No records to show.', showIndex = false, showNotes = false) {
+function recordTable(rows, empty = 'No records to show.', showIndex = false, showNotes = false, pickId = false) {
   if (!rows.length) return `<p class="empty">${empty}</p>`;
   const headers = [...(showIndex ? ['Index'] : []), 'ID', 'Visitor', 'Zone', 'Score', 'Classification', ...(showNotes ? ['Observation'] : [])];
   return `<div class="table-wrap" tabindex="0" role="region" aria-label="Visitor records">
     <table><thead><tr>${headers.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(record => `<tr data-status="${record.status}">
-      ${showIndex ? `<td>${record.index}</td>` : ''}<td>${record.record_id}</td>
+      ${showIndex ? `<td>${record.index}</td>` : ''}<td>${pickId ? `<button type="button" class="link-button" data-pick-id="${record.record_id}" aria-label="Use record ID ${record.record_id}">${record.record_id}</button>` : record.record_id}</td>
       <td><button type="button" class="link-button" data-dossier="${record.record_id}">${record.name}</button></td>
       <td>${record.unit_or_zone}</td><td>${record.suspicion_score}</td><td>${statusText(record.status)}</td>${showNotes ? `<td>${record.notes}</td>` : ''}</tr>`).join('')}</tbody></table>
   </div>`;
 }
 
 function overviewPage() {
-  const classifications = [
-    ['VERIFIED', 'HUMAN_VERIFIED'], ['SUSPECT', 'SUSPECT'],
-    ['ANOMALIES', 'ANOMALY_CONFIRMED'], ['UNSCREENED', 'UNSCREENED'],
-  ];
   const stats = [['RECORDS', records.length], ...classifications.map(([label, status]) =>
     [label, records.filter(record => record.status === status).length])];
   return `${title('Night watch', 'Unit 416 · Fictional screening archive')}
@@ -161,16 +166,23 @@ function overviewPage() {
 
 function recordsPage() {
   return `${title('Visitor records', 'Browse the 1,000 fictional records. The index stays tied to the original dataset when you filter.')}
-    <div class="actions"><label class="field">Search by name<input type="search" id="name-filter" autocomplete="off" placeholder="e.g. Kurosawa"></label>
-    ${button('Reset filter', 'reset-filter')}${button('Save dataset CSV', 'dataset-csv')}</div>
+    <form class="actions" id="records-form"><label class="field">Search by name or ID<input type="search" id="name-filter" autocomplete="off" placeholder="e.g. Kurosawa or 1005"></label>
+    <label class="field">Classification<select id="status-filter"><option value="">All classifications</option>
+      ${classifications.map(([, status]) => `<option value="${status}">${statusText(status)}</option>`).join('')}</select></label>
+    <button class="primary" type="submit">Search</button>
+    ${button('Reset filter', 'reset-filter')}${button('Save dataset CSV', 'dataset-csv')}</form>
     <p class="result" id="match-count" role="status"></p><div id="record-results"></div>`;
 }
 
 function updateRecords() {
   const query = document.querySelector('#name-filter').value.trim().toLowerCase();
-  const matches = archive.filter(record => record.name.toLowerCase().includes(query));
+  const status = document.querySelector('#status-filter').value;
+  const matches = archive.filter(record => {
+    return (!status || status === record.status)
+      && (record.name.toLowerCase().includes(query) || String(record.record_id) === query);
+  });
   document.querySelector('#match-count').textContent = `${matches.length.toLocaleString()} ${matches.length === 1 ? 'match' : 'matches'}`;
-  document.querySelector('#record-results').innerHTML = recordTable(matches, 'No names match your search.', true);
+  document.querySelector('#record-results').innerHTML = recordTable(matches, 'No records match this search.', true, true);
 }
 
 function rosterPage() {
@@ -182,7 +194,7 @@ function rosterPage() {
 
 function updateRoster() {
   document.querySelector('#roster-results').innerHTML = `<p>Roster nodes: ${roster.size} · Undo stack: ${undo.length}</p>
-    ${recordTable([...roster], 'Nobody has been admitted to the safe unit.')}`;
+    ${recordTable([...roster], 'Nobody has been admitted to the safe unit.', false, false, true)}`;
 }
 
 function queuePage() {
@@ -194,7 +206,7 @@ function queuePage() {
 
 function updateQueue() {
   document.querySelector('#queue-results').innerHTML = `<p>Front: ${queue[0]?.name ?? 'Empty'} · Waiting: ${queue.length}</p>
-    ${recordTable(queue, 'No visitors are waiting.')}
+    ${recordTable(queue, 'No visitors are waiting.', false, false, true)}
     ${lastScreened ? `<p class="inspection-actions">${button('View last screened', 'last-screened')}</p>` : ''}`;
 }
 
@@ -246,18 +258,50 @@ const pageContent = {
 };
 const pageUpdates = { records: updateRecords, roster: updateRoster, queue: updateQueue, sort: updateSort, benchmark: updateBenchmark };
 
+function showDialog(dialog, initialFocus) {
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.classList.add('dialog-fallback');
+    if (dialog === dossier) app.setAttribute('inert', '');
+  }
+  initialFocus.focus({ preventScroll: true });
+}
+
+function closeDossier() {
+  if (!dossier.hasAttribute('open')) return;
+  if (dossier.classList.contains('dialog-fallback')) {
+    dossier.removeAttribute('open');
+    app.removeAttribute('inert');
+  } else {
+    dossier.close();
+  }
+}
+
+function updateInspection(focusSelector) {
+  const inspection = document.querySelector('#inspection');
+  const scrollTop = inspection.scrollTop;
+  inspection.innerHTML = inspectionContent();
+  inspection.scrollTop = scrollTop;
+  const control = inspection.querySelector(focusSelector);
+  if (control) control.focus({ preventScroll: true });
+}
+
 function render(focus = false) {
   const page = currentPage();
   if (page === 'inspection') {
-    app.innerHTML = homePage() + inspectionPage();
+    app.innerHTML = homePage() + '<dialog id="inspection" aria-labelledby="inspection-title"></dialog>';
+    updateInspection('#inspection-title');
     const inspection = document.querySelector('#inspection');
     inspection.addEventListener('cancel', event => {
       event.preventDefault();
       location.hash = 'home';
     });
-    inspection.showModal();
-    if (focus) inspection.querySelector('#inspection-title').focus();
-  } else if (Object.hasOwn(pageContent, page)) {
+    showDialog(inspection, inspection.querySelector('#inspection-title'));
+  } else if (hasOwn(pageContent, page)) {
     const tabs = Object.entries(terminalPages).map(([id, label]) =>
       `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${label}</a>`).join('');
     app.innerHTML = `<div class="terminal ${motion ? 'motion-enabled' : ''}">
@@ -280,29 +324,44 @@ function notify(text) {
   document.querySelector('#notice').textContent = text;
 }
 
-function getRecord() {
-  const id = document.querySelector('#record-id').valueAsNumber;
+function readRecordId() {
+  const value = document.querySelector('#record-id').value.trim();
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    notify('Enter a whole-number record ID, for example 1005.');
+    return null;
+  }
+  return Number(value);
+}
+
+function getRecord(id) {
+  if (id === null) return null;
   const record = recordById.get(id);
-  if (!record) notify('Enter a record ID from 1001 to 2000.');
+  if (!record) notify(`Record ID ${id} was not found. Use an ID from 1001 to 2000.`);
   return record;
 }
 
+function showDossier(title, content) {
+  document.querySelector('#dossier-title').textContent = title;
+  document.querySelector('#dossier-content').innerHTML = content;
+  showDialog(dossier, dossier.querySelector('button'));
+}
+
 function openDossier(record) {
-  document.querySelector('#dossier-title').textContent = record.name;
-  document.querySelector('#dossier-content').innerHTML = `<dl>
+  showDossier(record.name, `<dl>
     <dt>Record ID</dt><dd>${record.record_id}</dd><dt>Unit / zone</dt><dd>${record.unit_or_zone}</dd>
     <dt>Suspicion score</dt><dd>${record.suspicion_score}/100</dd><dt>Status</dt><dd>${statusText(record.status)}</dd>
-    <dt>Notes</dt><dd>${record.notes}</dd></dl>`;
-  dossier.showModal();
+    <dt>Notes</dt><dd>${record.notes}</dd></dl>`);
 }
 
 function saveCsv(filename, rows) {
-  const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n');
+  const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  document.body.appendChild(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
@@ -340,24 +399,22 @@ function startBenchmark() {
 const actions = {
   'start-scan': beginScan,
   credits: () => {
-    document.querySelector('#dossier-title').textContent = 'Programmer credits';
-    document.querySelector('#dossier-content').innerHTML = `<p>Data Structures and Algorithms</p><ul>
+    showDossier('Programmer credits', `<p>Data Structures and Algorithms</p><ul>
       <li>Dataset generation and array loader</li>
       <li>Linked list, undo stack, and queue</li>
       <li>Linear and binary search, selection sort</li>
       <li>Merge sort and benchmark testing</li>
-    </ul>`;
-    dossier.showModal();
+    </ul>`);
   },
   decide: () => {
     if (scan.findings.size !== inspectionChecks.length || scan.decision) return;
     scan.decision = scan.anomaly ? 'ANOMALY DETECTED · DOOR LOCKED' : 'HUMAN VERIFIED · VISITOR ADMITTED';
-    render();
-    document.querySelector('#inspection [data-action="start-scan"]').focus();
+    updateInspection('[data-action="start-scan"]');
   },
   'reset-filter': () => {
     const input = document.querySelector('#name-filter');
     input.value = '';
+    document.querySelector('#status-filter').value = '';
     input.focus();
     updateRecords();
   },
@@ -366,7 +423,7 @@ const actions = {
     saveCsv('condo_screening_records.csv', [headers, ...records.map(record => headers.map(header => record[header]))]);
   },
   remove: () => {
-    const record = getRecord();
+    const record = getRecord(readRecordId());
     if (!record) return;
     const removed = roster.remove(record.record_id);
     if (!removed) return notify('Visitor is not in the roster.');
@@ -422,12 +479,13 @@ app.addEventListener('click', event => {
   if (!target) return;
   if (target.dataset.dossier) {
     openDossier(recordById.get(Number(target.dataset.dossier)));
+  } else if (target.dataset.pickId) {
+    document.querySelector('#record-id').value = target.dataset.pickId;
+    notify(`Selected record ID ${target.dataset.pickId}.`);
   } else if (target.dataset.symptom !== undefined) {
     const [name, symptom, detail] = symptoms[Number(target.dataset.symptom)];
-    document.querySelector('#dossier-title').textContent = name;
-    document.querySelector('#dossier-content').innerHTML = `<img class="guide-evidence" src="${symptomImage(name, true)}" alt="">
-      <h3>${symptom}</h3><p>${detail}</p>`;
-    dossier.showModal();
+    showDossier(name, `<img class="guide-evidence" src="${symptomImage(name, true)}" alt="">
+      <h3>${symptom}</h3><p>${detail}</p>`);
   } else if (target.dataset.check !== undefined) {
     const index = Number(target.dataset.check);
     const [name] = inspectionChecks[index];
@@ -436,23 +494,27 @@ app.addEventListener('click', event => {
       scan.findings.add(name);
       scan.selected = name;
       if (currentPage() === 'inspection') {
-        render();
-        document.querySelector(`[data-check="${index}"]`).focus();
+        updateInspection(`[data-check="${index}"]`);
       }
     };
     if (name === 'Aura Cam' && !scan.findings.has(name) && motion) {
       auraTimer = setTimeout(finish, 520);
-      render(true);
+      updateInspection('#inspection-title');
     } else finish();
-  } else if (Object.hasOwn(actions, target.dataset.action)) {
+  } else if (hasOwn(actions, target.dataset.action)) {
     actions[target.dataset.action]();
   }
 });
 
 app.addEventListener('submit', event => {
   event.preventDefault();
-  const id = document.querySelector('#record-id').valueAsNumber;
+  if (event.target.id === 'records-form') return updateRecords();
+  const id = readRecordId();
   if (event.target.id === 'search-form') {
+    if (id === null) {
+      document.querySelector('#search-results').textContent = '';
+      return;
+    }
     const linear = linearSearch(archive, id);
     const binary = binarySearch(sortedById, id);
     const match = archive[linear.index];
@@ -460,7 +522,7 @@ app.addEventListener('submit', event => {
     document.querySelector('#search-results').innerHTML = match ? recordTable([match]) : '';
     return;
   }
-  const record = getRecord();
+  const record = getRecord(id);
   if (!record) return;
   if (event.target.id === 'roster-form') {
     if ([...roster].includes(record)) return notify('Roster already contains that visitor.');
@@ -480,13 +542,24 @@ app.addEventListener('input', event => {
 });
 app.addEventListener('change', event => {
   if (event.target.id === 'sort-order') updateSort();
+  if (event.target.id === 'status-filter') updateRecords();
   if (event.target.matches('[data-motion]')) {
     motion = event.target.checked;
     document.querySelector('.terminal')?.classList.toggle('motion-enabled', motion);
+    if (!motion && scanTimer) finishScan();
   }
 });
+dossier.querySelector('form').addEventListener('submit', event => {
+  event.preventDefault();
+  closeDossier();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (dossier.matches('.dialog-fallback[open]')) closeDossier();
+  else if (document.querySelector('#inspection.dialog-fallback[open]')) location.hash = 'home';
+});
 window.addEventListener('hashchange', () => {
-  if (dossier.open) dossier.close();
+  closeDossier();
   if (scanTimer && !['home', 'inspection'].includes(currentPage())) {
     clearTimeout(scanTimer);
     scanTimer = null;

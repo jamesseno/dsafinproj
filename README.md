@@ -2,6 +2,8 @@
 
 A fictional quarantine and anomaly screening desktop application for DSA in Action (2BSIT-2).
 
+[Play Condo 416 in your browser](https://jamesseno.github.io/dsafinproj/play/). No installation required.
+
 ## Run the app
 
 **Windows:** Extract the ZIP. Open the extracted folder and double-click **Start-Condo304.cmd**. Python 3.10 or newer with Tcl/Tk must be installed. You can also run `python .\CondoScreening.py` from PowerShell in that folder.

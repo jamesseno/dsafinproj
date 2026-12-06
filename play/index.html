@@ -6,16 +6,22 @@
   <meta name="description" content="Play Condo 416, a fictional visitor-screening game and data structures lab.">
   <meta name="theme-color" content="#0c1713">
   <title>Condo 416 | Visitor Screening</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
-  <main id="app"></main>
+  <main id="app"><p class="startup" role="status">Loading Condo 416…</p></main>
   <dialog id="dossier" aria-labelledby="dossier-title">
     <form method="dialog"><button class="quiet" aria-label="Close dossier">Close</button></form>
     <h2 id="dossier-title"></h2>
     <div id="dossier-content"></div>
   </dialog>
   <noscript>Enable JavaScript in your browser to play Condo 416.</noscript>
+  <script>
+    window.addEventListener('load', function () {
+      var status = document.querySelector('.startup');
+      if (status) status.textContent = 'Condo 416 could not load. Reload this page or open the link in another browser.';
+    });
+  </script>
 </body>
 </html>
