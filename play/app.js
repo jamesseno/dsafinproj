@@ -12,6 +12,9 @@ const queue = [];
 let lastScreened;
 
 const scan = { anomaly: false, started: false, selected: null, findings: new Set(), decision: null };
+let motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let scanTimer;
+let auraTimer;
 let sortRun;
 let benchmarkWorker;
 let benchmarkStatus = '';
@@ -23,9 +26,12 @@ const terminalPages = {
   roster: 'Safe unit roster',
   queue: 'Stairwell queue',
   search: 'Search comparison',
-  sort: 'Sorting lab',
+  sort: 'Sorting laboratory',
   benchmark: 'Speed benchmark',
+  guide: 'Anomaly Symptoms',
 };
+const symptomImage = (name, flagged) => `assets/${name.toLowerCase().replaceAll(' ', '-')}-${flagged ? 'flagged' : 'clear'}.webp`;
+const motionControl = () => `<label class="motion"><input type="checkbox" data-motion ${motion ? 'checked' : ''}> Motion</label>`;
 const scene = () => `assets/stairwell-${scan.anomaly ? 'anomaly' : 'visitor'}.webp`;
 const statusText = status => status.replaceAll('_', ' ');
 const title = (name, description) => `<h1 tabindex="-1">${name}</h1><p class="subhead">${description}</p>`;
@@ -38,92 +44,119 @@ function currentPage() {
 }
 
 function homePage() {
-  const cameraStatus = scan.decision ?? (scan.started ? 'Inspection required' : 'Figure detected');
+  const cameraStatus = scanTimer ? 'THERMAL SWEEP'
+    : scan.decision ?? (scan.started ? (scan.anomaly ? 'NO HEAT RETURN' : 'WARM SIGNATURE') : 'FIGURE DETECTED');
   const label = scan.decision ? 'Scan next visitor' : scan.started ? 'Review checklist' : 'Scan visitor';
-  return `<section class="hero">
-    <img src="${scene()}" alt="">
+  return `<section class="hero ${scanTimer ? 'scanning' : ''}" ${currentPage() === 'inspection' ? 'inert aria-hidden="true"' : ''}>
+    <div class="scene">
+      <img src="${scene()}" alt="">
+      <div class="camera-overlay ${scan.anomaly ? 'alert' : ''}" aria-live="polite">
+        <div class="reticle"></div><div class="camera-status">${cameraStatus}</div>
+      </div>
+    </div>
+    <div class="scanlines" aria-hidden="true"></div>
     <div class="camera-label">CAM 03 / STAIRWELL B</div>
     <div class="hero-content">
-      <p class="eyebrow">Quarantine &amp; anomaly screening</p>
       <h1 tabindex="-1">CONDO 416</h1>
-      <p class="hero-copy">A visitor is waiting outside Unit 416. Check the camera readings before you open the door.</p>
-      <div class="actions">${button(label, 'start-scan', 'primary')}<a class="button" href="#terminal">Enter the terminal</a></div>
-      <p class="camera-status ${scan.anomaly ? 'alert' : ''}">${cameraStatus}</p>
+      <p class="eyebrow">Quarantine &amp; anomaly screening</p>
+      <div class="title-actions">
+        <a class="button" href="#terminal">Enter the terminal</a>
+        <button type="button" data-action="start-scan" ${scanTimer ? 'disabled' : ''}>${label}</button>
+        <a class="button" href="#guide">Anomaly Symptoms</a>
+        ${button('Credits', 'credits')}
+      </div>
+      ${motionControl()}
     </div>
   </section>`;
 }
 
 function beginScan() {
-  if (scan.decision) {
+  if (scanTimer) return;
+  const nextVisitor = Boolean(scan.decision);
+  if (nextVisitor) {
     scan.anomaly = !scan.anomaly;
+    scan.started = false;
     scan.decision = null;
     scan.selected = null;
     scan.findings.clear();
   }
-  scan.started = true;
-  location.hash = 'inspection';
+  const showInspection = () => {
+    scanTimer = null;
+    scan.started = true;
+    if (currentPage() === 'inspection') render(true);
+    else location.hash = 'inspection';
+  };
+  if (!scan.started && motion) {
+    scanTimer = setTimeout(showInspection, 1350);
+    if (currentPage() === 'inspection') location.hash = 'home';
+    else render();
+  } else showInspection();
 }
 
 function inspectionPage() {
   if (!scan.started) scan.started = true;
   const complete = scan.findings.size === inspectionChecks.length;
   const selected = inspectionChecks.find(([name]) => name === scan.selected);
-  const reading = selected ? selected[scan.anomaly ? 2 : 1] : 'Choose a check to review the camera reading.';
-  const verdict = scan.decision || (scan.anomaly ? 'Anomaly detected · Lock the door' : 'Human verified · Entry permitted');
+  const reading = selected ? selected[scan.anomaly ? 2 : 1] : 'Choose a check to view the camera feed.';
+  const verdict = scan.decision || (scan.anomaly ? 'ANOMALY DETECTED · LOCK THE DOOR' : 'HUMAN VERIFIED · ENTRY PERMITTED');
   const buttons = inspectionChecks.map(([name], index) => {
     const label = name === 'Aura Cam' ? 'Scan aura' : `Inspect ${name.toLowerCase()}`;
     const checked = scan.findings.has(name) ? (scan.anomaly ? 'Flagged' : 'Clear') : '';
-    return `<button type="button" data-check="${index}" aria-pressed="${name === scan.selected}">
-      <span>${label}</span>${checked ? `<small>${checked}</small>` : ''}</button>`;
+    return `<button type="button" data-check="${index}" aria-pressed="${name === scan.selected}" ${auraTimer ? 'disabled' : ''}>
+      ${checked ? `${name} · ${checked}` : label}</button>`;
   }).join('');
-  return `<section class="wrap">
-    <p class="eyebrow">CAM 03 / STAIRWELL B</p>
-    ${title('Visitor inspection', scan.anomaly ? 'Visitor 02 · No heat return' : 'Visitor 01 · Warm thermal return')}
+  const image = selected ? symptomImage(scan.selected, scan.anomaly)
+    : `assets/portrait-${scan.anomaly ? 'anomaly' : 'visitor'}.webp`;
+  const evidence = auraTimer ? `<p>Aura scanner acquiring a return…</p><progress aria-label="Aura scan in progress"></progress>`
+    : `${selected ? `<h3>${scan.selected}</h3>` : ''}
+       <img class="${selected ? 'close-up' : 'portrait'}" src="${image}" alt="${selected ? scan.selected + ' camera illustration' : 'Stairwell camera view of the visitor'}">
+       <p class="${selected && scan.anomaly ? 'alert' : ''}">${reading}</p>`;
+  return `<dialog id="inspection" aria-labelledby="inspection-title">
+    <a class="button quiet inspection-close" href="#home" aria-label="Close inspection">×</a>
+    <h2 id="inspection-title" tabindex="-1">Visitor inspection</h2>
+    <p class="subhead">${scan.anomaly ? 'Visitor 02 · No heat return' : 'Visitor 01 · Warm return'}</p>
     <div class="inspection-grid">
-      <div class="panel check-list" aria-label="Inspection checks">${buttons}</div>
-      <div class="panel evidence">
-        <img src="${scene()}" alt="Stairwell camera view of the visitor">
-        <div aria-live="polite"><h2>${scan.selected ?? 'Camera evidence'}</h2>
-        <p class="${selected && scan.anomaly ? 'alert' : ''}">${reading}</p>
-        <p class="subhead">${scan.findings.size}/${inspectionChecks.length} checks complete · ${scan.anomaly ? scan.findings.size : 0} flagged</p>
-        ${complete ? `<p class="verdict ${scan.anomaly ? 'alert' : ''}">${verdict}</p>` : ''}</div>
-        ${complete && !scan.decision ? button(scan.anomaly ? 'Lock the door' : 'Let visitor in', 'decide', scan.anomaly ? 'danger' : 'primary') : ''}
-        ${scan.decision ? button('Scan next visitor', 'start-scan', 'primary') : ''}
-      </div>
+      <div class="check-list" aria-label="Inspection checks">${buttons}</div>
+      <div class="evidence" aria-live="polite">${evidence}</div>
     </div>
-    <div class="inspection-actions"><a class="button quiet" href="#home">Main menu</a></div>
-  </section>`;
+    <p class="subhead inspection-progress">${scan.findings.size}/${inspectionChecks.length} checks complete · ${scan.anomaly ? scan.findings.size : 0} symptoms flagged</p>
+    ${complete ? `<p class="verdict ${scan.anomaly ? 'alert' : ''}" role="status">${verdict}</p>` : ''}
+    ${complete && !scan.decision ? button(scan.anomaly ? 'Lock the door' : 'Let visitor in', 'decide', scan.anomaly ? 'danger' : 'primary') : ''}
+    ${scan.decision ? button('Scan next visitor', 'start-scan', 'primary') : ''}
+  </dialog>`;
 }
 
 function guidePage() {
-  return `<section class="wrap">
-    ${title('Anomaly symptoms', 'Field guide for the fictional Condo 416 cameras and sensors.')}
-    <div class="guide-grid">${symptoms.map(([name, symptom, detail]) =>
-      `<article class="panel"><p class="eyebrow">${name}</p><h2>${symptom}</h2><p>${detail}</p></article>`
-    ).join('')}</div>
-    <a class="button quiet" href="#home">Main menu</a>
-  </section>`;
+  return `${title('Anomaly Symptoms', 'Fictional field guide · Select an image to inspect the camera evidence.')}
+    <div class="guide-grid">${symptoms.map(([name, symptom], index) =>
+      `<button class="symptom-card" type="button" data-symptom="${index}" aria-label="Inspect ${name}: ${symptom}"><img src="${symptomImage(name, true)}" alt=""><span>${name}</span></button>`
+    ).join('')}</div>`;
 }
 
-function recordTable(rows, empty = 'No records to show.', showIndex = false) {
+function recordTable(rows, empty = 'No records to show.', showIndex = false, showNotes = false) {
   if (!rows.length) return `<p class="empty">${empty}</p>`;
-  const headers = [...(showIndex ? ['Index'] : []), 'Record ID', 'Name', 'Unit / zone', 'Score', 'Status'];
+  const headers = [...(showIndex ? ['Index'] : []), 'ID', 'Visitor', 'Zone', 'Score', 'Classification', ...(showNotes ? ['Observation'] : [])];
   return `<div class="table-wrap" tabindex="0" role="region" aria-label="Visitor records">
     <table><thead><tr>${headers.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(record => `<tr>
+    <tbody>${rows.map(record => `<tr data-status="${record.status}">
       ${showIndex ? `<td>${record.index}</td>` : ''}<td>${record.record_id}</td>
       <td><button type="button" class="link-button" data-dossier="${record.record_id}">${record.name}</button></td>
-      <td>${record.unit_or_zone}</td><td>${record.suspicion_score}</td><td>${statusText(record.status)}</td></tr>`).join('')}</tbody></table>
+      <td>${record.unit_or_zone}</td><td>${record.suspicion_score}</td><td>${statusText(record.status)}</td>${showNotes ? `<td>${record.notes}</td>` : ''}</tr>`).join('')}</tbody></table>
   </div>`;
 }
 
 function overviewPage() {
-  const stats = [['Records', records.length], ...['HUMAN_VERIFIED', 'SUSPECT', 'ANOMALY_CONFIRMED', 'UNSCREENED'].map(status =>
-    [statusText(status), records.filter(record => record.status === status).length])];
+  const classifications = [
+    ['VERIFIED', 'HUMAN_VERIFIED'], ['SUSPECT', 'SUSPECT'],
+    ['ANOMALIES', 'ANOMALY_CONFIRMED'], ['UNSCREENED', 'UNSCREENED'],
+  ];
+  const stats = [['RECORDS', records.length], ...classifications.map(([label, status]) =>
+    [label, records.filter(record => record.status === status).length])];
   return `${title('Night watch', 'Unit 416 · Fictional screening archive')}
-    <div class="stats">${stats.map(([label, count]) => `<div class="panel"><strong>${count.toLocaleString()}</strong>${label}</div>`).join('')}</div>
-    <p class="subhead">Safe unit roster: ${roster.size} · Stairwell queue: ${queue.length} · Undo stack: ${undo.length}</p>
-    <h2>Initial records</h2>${recordTable(archive.slice(0, 5), '', true)}`;
+    <figure class="hallway"><img src="assets/corridor.webp" alt="Camera 03, hallway outside Unit 416"><span aria-hidden="true"></span></figure>
+    <div class="stats">${stats.map(([label, count], index) => `<div class="panel" data-stat="${index}"><small>${label}</small><strong>${count.toLocaleString()}</strong></div>`).join('')}</div>
+    <p class="subhead">UNIT ROSTER: ${roster.size}　 |　 QUEUE: ${queue.length}　 |　 UNDO: ${undo.length}</p>
+    <p class="table-caption">Initial records · Select a visitor to open a dossier</p>${recordTable(archive.slice(0, 5), '', false, true)}`;
 }
 
 function recordsPage() {
@@ -172,7 +205,7 @@ function searchPage() {
 }
 
 function sortPage() {
-  return `${title('Sorting lab', 'Compare selection sort O(n²) and merge sort O(n log n) on the same 1,000 suspicion scores.')}
+  return `${title('Sorting laboratory', 'Compare selection sort O(n²) and merge sort O(n log n) on the same 1,000 suspicion scores.')}
     <div class="actions"><label class="field">Order<select id="sort-order">
       <option value="ascending">Lowest score first</option><option value="descending">Highest score first</option></select></label>
       ${button('Run both sorts', 'sort', 'primary')}</div>
@@ -209,21 +242,38 @@ function updateBenchmark() {
 
 const pageContent = {
   terminal: overviewPage, records: recordsPage, roster: rosterPage, queue: queuePage,
-  search: searchPage, sort: sortPage, benchmark: benchmarkPage,
+  search: searchPage, sort: sortPage, benchmark: benchmarkPage, guide: guidePage,
 };
 const pageUpdates = { records: updateRecords, roster: updateRoster, queue: updateQueue, sort: updateSort, benchmark: updateBenchmark };
 
 function render(focus = false) {
   const page = currentPage();
-  if (page === 'inspection') app.innerHTML = inspectionPage();
-  else if (page === 'guide') app.innerHTML = guidePage();
-  else if (Object.hasOwn(pageContent, page)) {
+  if (page === 'inspection') {
+    app.innerHTML = homePage() + inspectionPage();
+    const inspection = document.querySelector('#inspection');
+    inspection.addEventListener('cancel', event => {
+      event.preventDefault();
+      location.hash = 'home';
+    });
+    inspection.showModal();
+    if (focus) inspection.querySelector('#inspection-title').focus();
+  } else if (Object.hasOwn(pageContent, page)) {
     const tabs = Object.entries(terminalPages).map(([id, label]) =>
       `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${label}</a>`).join('');
-    app.innerHTML = `<section class="wrap"><nav class="tabs" aria-label="Terminal pages">${tabs}</nav>${pageContent[page]()}</section>`;
+    app.innerHTML = `<div class="terminal ${motion ? 'motion-enabled' : ''}">
+      <header class="terminal-header"><a href="#home" class="terminal-brand">CONDO 416</a>
+        <span>Quarantine &amp; Anomaly Screening</span>
+        <div class="terminal-controls">${motionControl()}${button('Credits', 'credits')}</div>
+      </header>
+      <div class="terminal-body">
+        <nav class="tabs" aria-label="Terminal pages">${tabs}<a href="#home" class="main-menu">Main menu</a></nav>
+        <section class="terminal-content">${pageContent[page]()}</section>
+      </div>
+      <footer>Archive loaded / ${records.length.toLocaleString()} visitor records</footer>
+    </div>`;
     if (pageUpdates[page]) pageUpdates[page]();
   } else app.innerHTML = homePage();
-  if (focus) app.querySelector('h1').focus({ preventScroll: true });
+  if (focus && page !== 'inspection') app.querySelector('h1').focus({ preventScroll: true });
 }
 
 function notify(text) {
@@ -288,16 +338,22 @@ function startBenchmark() {
 }
 
 const actions = {
-  'start-scan': () => {
-    const alreadyInspecting = currentPage() === 'inspection';
-    beginScan();
-    if (alreadyInspecting) render(true);
+  'start-scan': beginScan,
+  credits: () => {
+    document.querySelector('#dossier-title').textContent = 'Programmer credits';
+    document.querySelector('#dossier-content').innerHTML = `<p>Data Structures and Algorithms</p><ul>
+      <li>Dataset generation and array loader</li>
+      <li>Linked list, undo stack, and queue</li>
+      <li>Linear and binary search, selection sort</li>
+      <li>Merge sort and benchmark testing</li>
+    </ul>`;
+    dossier.showModal();
   },
   decide: () => {
     if (scan.findings.size !== inspectionChecks.length || scan.decision) return;
-    scan.decision = scan.anomaly ? 'Anomaly detected · Door locked' : 'Human verified · Visitor admitted';
+    scan.decision = scan.anomaly ? 'ANOMALY DETECTED · DOOR LOCKED' : 'HUMAN VERIFIED · VISITOR ADMITTED';
     render();
-    document.querySelector('[data-action="start-scan"]').focus();
+    document.querySelector('#inspection [data-action="start-scan"]').focus();
   },
   'reset-filter': () => {
     const input = document.querySelector('#name-filter');
@@ -366,12 +422,28 @@ app.addEventListener('click', event => {
   if (!target) return;
   if (target.dataset.dossier) {
     openDossier(recordById.get(Number(target.dataset.dossier)));
+  } else if (target.dataset.symptom !== undefined) {
+    const [name, symptom, detail] = symptoms[Number(target.dataset.symptom)];
+    document.querySelector('#dossier-title').textContent = name;
+    document.querySelector('#dossier-content').innerHTML = `<img class="guide-evidence" src="${symptomImage(name, true)}" alt="">
+      <h3>${symptom}</h3><p>${detail}</p>`;
+    dossier.showModal();
   } else if (target.dataset.check !== undefined) {
-    const [name] = inspectionChecks[Number(target.dataset.check)];
-    scan.findings.add(name);
-    scan.selected = name;
-    render();
-    document.querySelector(`[data-check="${target.dataset.check}"]`).focus();
+    const index = Number(target.dataset.check);
+    const [name] = inspectionChecks[index];
+    const finish = () => {
+      auraTimer = null;
+      scan.findings.add(name);
+      scan.selected = name;
+      if (currentPage() === 'inspection') {
+        render();
+        document.querySelector(`[data-check="${index}"]`).focus();
+      }
+    };
+    if (name === 'Aura Cam' && !scan.findings.has(name) && motion) {
+      auraTimer = setTimeout(finish, 520);
+      render(true);
+    } else finish();
   } else if (Object.hasOwn(actions, target.dataset.action)) {
     actions[target.dataset.action]();
   }
@@ -408,9 +480,21 @@ app.addEventListener('input', event => {
 });
 app.addEventListener('change', event => {
   if (event.target.id === 'sort-order') updateSort();
+  if (event.target.matches('[data-motion]')) {
+    motion = event.target.checked;
+    document.querySelector('.terminal')?.classList.toggle('motion-enabled', motion);
+  }
 });
 window.addEventListener('hashchange', () => {
   if (dossier.open) dossier.close();
+  if (scanTimer && !['home', 'inspection'].includes(currentPage())) {
+    clearTimeout(scanTimer);
+    scanTimer = null;
+  }
+  if (auraTimer && currentPage() !== 'inspection') {
+    clearTimeout(auraTimer);
+    auraTimer = null;
+  }
   window.scrollTo(0, 0);
   render(true);
 });
