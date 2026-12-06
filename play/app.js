@@ -20,6 +20,9 @@ let sortRun;
 let benchmarkWorker;
 let benchmarkStatus = '';
 let benchmarkResults = [];
+let terminalStatus = `CSV loaded into array / ${records.length.toLocaleString()} visitor records`;
+let terminalPage = 'terminal';
+let sortOrder = 'ascending';
 const classifications = [
   ['VERIFIED', 'HUMAN_VERIFIED'], ['SUSPECT', 'SUSPECT'],
   ['ANOMALIES', 'ANOMALY_CONFIRMED'], ['UNSCREENED', 'UNSCREENED'],
@@ -44,7 +47,8 @@ function scene() {
 const statusText = status => status.replace(/_/g, ' ');
 const title = (name, description) => `<h1 tabindex="-1">${name}</h1><p class="subhead">${description}</p>`;
 const button = (label, action, style = '') => `<button type="button" data-action="${action}" class="${style}">${label}</button>`;
-const message = () => '<p class="result" id="notice" role="status"></p>';
+const message = (initial = '', panel = false) =>
+  `<p class="result ${panel ? 'result-panel' : ''}" id="notice" role="status">${initial}</p>`;
 const idInput = value => `<label class="field">Record ID<input id="record-id" name="record-id" type="text" inputmode="numeric" autocomplete="off" value="${value}"></label>`;
 
 function currentPage() {
@@ -53,12 +57,16 @@ function currentPage() {
 
 function homePage() {
   const cameraStatus = scanTimer ? 'THERMAL SWEEP'
-    : scan.decision ?? (scan.started ? (scan.anomaly ? 'NO HEAT RETURN' : 'WARM SIGNATURE') : 'FIGURE DETECTED');
+    : scan.decision ? scan.decision.replace(' · ', '\n')
+    : scan.started ? `${scan.anomaly ? 'NO HEAT RETURN' : 'WARM SIGNATURE'}\nINSPECTION REQUIRED`
+    : 'FIGURE DETECTED';
+  const cameraColor = !scanTimer && scan.started ? (scan.anomaly ? 'alert' : 'warm') : '';
   const label = scan.decision ? 'Scan next visitor' : scan.started ? 'Review checklist' : 'Scan visitor';
-  return `<section class="hero ${scanTimer ? 'scanning' : ''}" ${currentPage() === 'inspection' ? 'inert aria-hidden="true"' : ''}>
+  return `<section class="hero ${scanTimer ? 'scanning' : ''} ${motion ? 'motion-enabled' : ''}" ${currentPage() === 'inspection' ? 'inert aria-hidden="true"' : ''}>
     <div class="scene">
       <img src="${scene()}" alt="">
-      <div class="camera-overlay ${scan.anomaly ? 'alert' : ''}">
+      <span class="camera-lamp" aria-hidden="true"></span>
+      <div class="camera-overlay ${cameraColor}">
         <button type="button" class="reticle" data-action="start-scan" aria-label="${label} in camera view" ${scanTimer ? 'disabled' : ''}></button>
         <div class="camera-status" role="status">${cameraStatus}</div>
       </div>
@@ -69,10 +77,11 @@ function homePage() {
       <h1 tabindex="-1">CONDO 416</h1>
       <p class="eyebrow">Quarantine &amp; anomaly screening</p>
       <div class="title-actions">
-        <a class="button" href="#terminal">Enter the terminal</a>
+        <a class="button" href="#${terminalPage}">Enter the terminal</a>
         <button type="button" data-action="start-scan" ${scanTimer ? 'disabled' : ''}>${label}</button>
         <a class="button" href="#guide">Anomaly Symptoms</a>
         ${button('Credits', 'credits')}
+        ${button('Exit', 'exit')}
       </div>
       ${motionControl()}
     </div>
@@ -98,7 +107,7 @@ function beginScan() {
     scan.findings.clear();
   }
   if (!scan.started && motion) {
-    scanTimer = setTimeout(finishScan, 1350);
+    scanTimer = setTimeout(finishScan, 1980);
     if (currentPage() === 'inspection') location.hash = 'home';
     else render();
   } else finishScan();
@@ -142,15 +151,15 @@ function guidePage() {
     ).join('')}</div>`;
 }
 
-function recordTable(rows, empty = 'No records to show.', showIndex = false, showNotes = false, pickId = false) {
-  if (!rows.length) return `<p class="empty">${empty}</p>`;
-  const headers = [...(showIndex ? ['Index'] : []), 'ID', 'Visitor', 'Zone', 'Score', 'Classification', ...(showNotes ? ['Observation'] : [])];
+function recordTable(rows, { empty, showIndex = false, pickId = false } = {}) {
+  const headers = [...(showIndex ? ['Index'] : []), 'ID', 'Visitor', 'Zone', 'Score', 'Classification', 'Observation'];
   return `<div class="table-wrap" tabindex="0" role="region" aria-label="Visitor records">
-    <table><thead><tr>${headers.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(record => `<tr data-status="${record.status}">
+    <table class="record-table"><thead><tr>${headers.map(header => `<th scope="col">${header}</th>`).join('')}</tr></thead>
+    <tbody>${!rows.length && empty ? `<tr><td class="empty" colspan="${headers.length}">${empty}</td></tr>` : ''}
+    ${rows.map(record => `<tr data-status="${record.status}" data-record="${record.record_id}">
       ${showIndex ? `<td>${record.index}</td>` : ''}<td>${pickId ? `<button type="button" class="link-button" data-pick-id="${record.record_id}" aria-label="Use record ID ${record.record_id}">${record.record_id}</button>` : record.record_id}</td>
       <td><button type="button" class="link-button" data-dossier="${record.record_id}">${record.name}</button></td>
-      <td>${record.unit_or_zone}</td><td>${record.suspicion_score}</td><td>${statusText(record.status)}</td>${showNotes ? `<td>${record.notes}</td>` : ''}</tr>`).join('')}</tbody></table>
+      <td>${record.unit_or_zone}</td><td>${record.suspicion_score}</td><td>${statusText(record.status)}</td><td>${record.notes}</td></tr>`).join('')}</tbody></table>
   </div>`;
 }
 
@@ -161,17 +170,18 @@ function overviewPage() {
     <figure class="hallway"><img src="assets/corridor.webp" alt="Camera 03, hallway outside Unit 416"><span aria-hidden="true"></span></figure>
     <div class="stats">${stats.map(([label, count], index) => `<div class="panel" data-stat="${index}"><small>${label}</small><strong>${count.toLocaleString()}</strong></div>`).join('')}</div>
     <p class="subhead">UNIT ROSTER: ${roster.size}　 |　 QUEUE: ${queue.length}　 |　 UNDO: ${undo.length}</p>
-    <p class="table-caption">Initial records · Select a visitor to open a dossier</p>${recordTable(archive.slice(0, 5), '', false, true)}`;
+    <p class="table-caption">Initial records · Select a visitor to open a dossier</p>${recordTable(archive.slice(0, 5))}`;
 }
 
 function recordsPage() {
-  return `${title('Visitor records', 'Browse the 1,000 fictional records. The index stays tied to the original dataset when you filter.')}
+  return `${title('Visitor records', 'CSV loaded into array · 1,000 rows. Index starts at 0.')}
+    <div class="archive-actions">${button('Save dataset CSV', 'dataset-csv')}</div>
     <form class="actions" id="records-form"><label class="field">Search by name or ID<input type="search" id="name-filter" autocomplete="off" placeholder="e.g. Kurosawa or 1005"></label>
     <label class="field">Classification<select id="status-filter"><option value="">All classifications</option>
       ${classifications.map(([, status]) => `<option value="${status}">${statusText(status)}</option>`).join('')}</select></label>
     <button class="primary" type="submit">Search</button>
-    ${button('Reset filter', 'reset-filter')}${button('Save dataset CSV', 'dataset-csv')}</form>
-    <p class="result" id="match-count" role="status"></p><div id="record-results"></div>`;
+    ${button('Reset filter', 'reset-filter')}</form>
+    <p class="result" id="match-count" role="status"></p><div class="results-area" id="record-results"></div>`;
 }
 
 function updateRecords() {
@@ -182,38 +192,38 @@ function updateRecords() {
       && (record.name.toLowerCase().includes(query) || String(record.record_id) === query);
   });
   document.querySelector('#match-count').textContent = `${matches.length.toLocaleString()} ${matches.length === 1 ? 'match' : 'matches'}`;
-  document.querySelector('#record-results').innerHTML = recordTable(matches, 'No records match this search.', true, true);
+  document.querySelector('#record-results').innerHTML = recordTable(matches, { empty: 'No records match this search.', showIndex: true });
 }
 
 function rosterPage() {
   return `${title('Safe unit roster', 'A singly linked list stores admitted visitors. Undo restores the most recent roster change.')}
     <form class="actions" id="roster-form">${idInput(1001)}
     <button class="primary" type="submit">Admit</button>${button('Remove', 'remove')}${button('Undo last action', 'undo')}</form>
-    ${message()}<div id="roster-results"></div>`;
+    ${message()}<div class="results-area" id="roster-results"></div>`;
 }
 
 function updateRoster() {
-  document.querySelector('#roster-results').innerHTML = `<p>Roster nodes: ${roster.size} · Undo stack: ${undo.length}</p>
-    ${recordTable([...roster], 'Nobody has been admitted to the safe unit.', false, false, true)}`;
+  document.querySelector('#roster-results').innerHTML = `<p class="table-caption">HEAD → ${roster.size} NODE(S) → NULL　 |　 UNDO STACK: ${undo.length}</p>
+    ${recordTable([...roster], { pickId: true })}`;
 }
 
 function queuePage() {
-  return `${title('Stairwell queue', 'The first visitor in line is the first one screened.')}
+  return `${title('Stairwell screening line', 'FIFO QUEUE / The first visitor in is the first visitor screened.')}
     <form class="actions" id="queue-form">${idInput(1005)}
     <button class="primary" type="submit">Enqueue</button>${button('Screen next / Dequeue', 'dequeue')}</form>
-    ${message()}<div id="queue-results"></div>`;
+    ${message()}<div class="results-area" id="queue-results"></div>`;
 }
 
 function updateQueue() {
-  document.querySelector('#queue-results').innerHTML = `<p>Front: ${queue[0]?.name ?? 'Empty'} · Waiting: ${queue.length}</p>
-    ${recordTable(queue, 'No visitors are waiting.', false, false, true)}
-    ${lastScreened ? `<p class="inspection-actions">${button('View last screened', 'last-screened')}</p>` : ''}`;
+  document.querySelector('#queue-results').innerHTML = `<p class="table-caption">Front: ${queue[0]?.name ?? 'Empty'} · Waiting: ${queue.length}</p>
+    ${recordTable(queue, { pickId: true })}
+    <div class="inspection-actions"><button type="button" data-action="last-screened" ${lastScreened ? '' : 'disabled'}>View last screened</button></div>`;
 }
 
 function searchPage() {
   return `${title('Search comparison', 'Compare linear search O(n) with binary search O(log n). Binary search uses an ID-sorted array.')}
     <form class="actions" id="search-form">${idInput(1999)}<button class="primary" type="submit">Compare algorithms</button></form>
-    ${message()}<div id="search-results"></div>`;
+    ${message('Enter a record ID to compare.', true)}<div class="results-area" id="search-results">${recordTable([])}</div>`;
 }
 
 function sortPage() {
@@ -221,14 +231,13 @@ function sortPage() {
     <div class="actions"><label class="field">Order<select id="sort-order">
       <option value="ascending">Lowest score first</option><option value="descending">Highest score first</option></select></label>
       ${button('Run both sorts', 'sort', 'primary')}</div>
-    ${message()}<div id="sort-results"></div>`;
+    ${message('Ready to sort all records.', true)}<div class="results-area" id="sort-results">${recordTable([])}</div>`;
 }
 
 function updateSort() {
   if (!sortRun) return;
-  const descending = document.querySelector('#sort-order').value === 'descending';
-  const list = descending ? [...sortRun.rows].reverse() : sortRun.rows;
-  document.querySelector('#sort-results').innerHTML = recordTable(list, '', true);
+  const list = sortOrder === 'descending' ? [...sortRun.rows].reverse() : sortRun.rows;
+  document.querySelector('#sort-results').innerHTML = recordTable(list);
   notify(`Selection: ${sortRun.selectionMs.toFixed(3)} ms · Merge: ${sortRun.mergeMs.toFixed(3)} ms\n${list.length.toLocaleString()} records sorted · ${sortRun.verified ? 'Score order verified' : 'Score order differs'}`);
 }
 
@@ -237,7 +246,7 @@ function benchmarkPage() {
     <div class="actions"><button type="button" id="benchmark-run" data-action="benchmark" class="primary">Run benchmark</button>
     <button type="button" id="benchmark-cancel" data-action="cancel-benchmark">Cancel run</button>
     <button type="button" id="benchmark-export" data-action="benchmark-csv">Save results CSV</button></div>
-    ${message()}<div id="benchmark-results"></div>`;
+    ${message()}<div class="results-area" id="benchmark-results"></div>`;
 }
 
 function updateBenchmark() {
@@ -247,16 +256,23 @@ function updateBenchmark() {
   document.querySelector('#benchmark-export').disabled = benchmarkResults.length !== 3 || Boolean(benchmarkWorker);
   notify(benchmarkStatus);
   document.querySelector('#benchmark-results').innerHTML = `<div class="table-wrap"><table>
-    <thead><tr><th scope="col">Records</th><th scope="col">Selection (ms)</th><th scope="col">Merge (ms)</th></tr></thead>
+    <thead><tr><th scope="col">Records</th><th scope="col">Selection (ms)</th><th scope="col">Merge (ms)</th><th scope="col">Faster sort</th></tr></thead>
     <tbody>${benchmarkResults.map(row => `<tr><td>${row.size.toLocaleString()}</td>
-      <td>${row.selectionMs.toFixed(3)}</td><td>${row.mergeMs.toFixed(3)}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${row.selectionMs.toFixed(3)}</td><td>${row.mergeMs.toFixed(3)}</td>
+      <td>${row.mergeMs < row.selectionMs ? 'Merge sort' : row.selectionMs < row.mergeMs ? 'Selection sort' : 'Tie'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 const pageContent = {
   terminal: overviewPage, records: recordsPage, roster: rosterPage, queue: queuePage,
   search: searchPage, sort: sortPage, benchmark: benchmarkPage, guide: guidePage,
 };
-const pageUpdates = { records: updateRecords, roster: updateRoster, queue: updateQueue, sort: updateSort, benchmark: updateBenchmark };
+const pageUpdates = {
+  records: updateRecords, roster: updateRoster, queue: updateQueue, benchmark: updateBenchmark,
+  sort: () => {
+    document.querySelector('#sort-order').value = sortOrder;
+    updateSort();
+  },
+};
 
 function showDialog(dialog, initialFocus) {
   if (typeof dialog.showModal === 'function') {
@@ -302,6 +318,7 @@ function render(focus = false) {
     });
     showDialog(inspection, inspection.querySelector('#inspection-title'));
   } else if (hasOwn(pageContent, page)) {
+    terminalPage = page;
     const tabs = Object.entries(terminalPages).map(([id, label]) =>
       `<a href="#${id}" ${id === page ? 'aria-current="page"' : ''}>${label}</a>`).join('');
     app.innerHTML = `<div class="terminal ${motion ? 'motion-enabled' : ''}">
@@ -309,19 +326,30 @@ function render(focus = false) {
         <span>Quarantine &amp; Anomaly Screening</span>
         <div class="terminal-controls">${motionControl()}${button('Credits', 'credits')}</div>
       </header>
+      <div class="navigation-sweep" aria-hidden="true"></div>
       <div class="terminal-body">
         <nav class="tabs" aria-label="Terminal pages">${tabs}<a href="#home" class="main-menu">Main menu</a></nav>
         <section class="terminal-content">${pageContent[page]()}</section>
       </div>
-      <footer>Archive loaded / ${records.length.toLocaleString()} visitor records</footer>
+      <footer id="terminal-status"></footer>
     </div>`;
+    document.querySelector('#terminal-status').textContent = terminalStatus;
     if (pageUpdates[page]) pageUpdates[page]();
-  } else app.innerHTML = homePage();
+  } else if (page === 'exit') {
+    app.innerHTML = `<section class="exit-screen"><h1 tabindex="-1">Session ended</h1>
+      <a class="button" href="#home">Return to title screen</a></section>`;
+  } else {
+    app.innerHTML = homePage();
+  }
   if (focus && page !== 'inspection') app.querySelector('h1').focus({ preventScroll: true });
 }
 
 function notify(text) {
   document.querySelector('#notice').textContent = text;
+  if (text) {
+    terminalStatus = text.split('\n')[0];
+    document.querySelector('#terminal-status').textContent = terminalStatus;
+  }
 }
 
 function readRecordId() {
@@ -398,6 +426,10 @@ function startBenchmark() {
 
 const actions = {
   'start-scan': beginScan,
+  exit: () => {
+    history.replaceState(null, '', '#exit');
+    location.reload();
+  },
   credits: () => {
     showDossier('Programmer credits', `<p>Data Structures and Algorithms</p><ul>
       <li>Dataset generation and array loader</li>
@@ -506,20 +538,29 @@ app.addEventListener('click', event => {
   }
 });
 
+app.addEventListener('dblclick', event => {
+  const row = event.target.closest('[data-record]');
+  if (row && !event.target.closest('button')) openDossier(recordById.get(Number(row.dataset.record)));
+});
+
 app.addEventListener('submit', event => {
   event.preventDefault();
   if (event.target.id === 'records-form') return updateRecords();
   const id = readRecordId();
   if (event.target.id === 'search-form') {
     if (id === null) {
-      document.querySelector('#search-results').textContent = '';
+      document.querySelector('#search-results').innerHTML = recordTable([]);
       return;
     }
+    const linearStart = performance.now();
     const linear = linearSearch(archive, id);
+    const linearTime = (performance.now() - linearStart) * 1000;
+    const binaryStart = performance.now();
     const binary = binarySearch(sortedById, id);
+    const binaryTime = (performance.now() - binaryStart) * 1000;
     const match = archive[linear.index];
-    notify(`Linear search · Index ${linear.index} · ${linear.comparisons} comparisons\nBinary search · Index ${binary.index} · ${binary.comparisons} comparisons\n${match ? `Match found: ${match.name}` : 'No match found.'}`);
-    document.querySelector('#search-results').innerHTML = match ? recordTable([match]) : '';
+    notify(`Linear search · Index ${linear.index} · ${linear.comparisons} comparisons · ${linearTime.toFixed(2)} µs\nBinary search · Index ${binary.index} · ${binary.comparisons} comparisons · ${binaryTime.toFixed(2)} µs\n${match ? `Match found: ${match.name}` : 'No match found.'}`);
+    document.querySelector('#search-results').innerHTML = recordTable(match ? [match] : []);
     return;
   }
   const record = getRecord(id);
@@ -541,11 +582,14 @@ app.addEventListener('input', event => {
   if (event.target.id === 'name-filter') updateRecords();
 });
 app.addEventListener('change', event => {
-  if (event.target.id === 'sort-order') updateSort();
+  if (event.target.id === 'sort-order') {
+    sortOrder = event.target.value;
+    updateSort();
+  }
   if (event.target.id === 'status-filter') updateRecords();
   if (event.target.matches('[data-motion]')) {
     motion = event.target.checked;
-    document.querySelector('.terminal')?.classList.toggle('motion-enabled', motion);
+    document.querySelector('.terminal, .hero')?.classList.toggle('motion-enabled', motion);
     if (!motion && scanTimer) finishScan();
   }
 });
@@ -554,6 +598,18 @@ dossier.querySelector('form').addEventListener('submit', event => {
   closeDossier();
 });
 document.addEventListener('keydown', event => {
+  if (!document.querySelector('dialog[open]')) {
+    if (event.key === 'F1') {
+      event.preventDefault();
+      actions.credits();
+      return;
+    }
+    if (event.altKey && /^[1-8]$/.test(event.key)) {
+      event.preventDefault();
+      location.hash = Object.keys(terminalPages)[Number(event.key) - 1];
+      return;
+    }
+  }
   if (event.key !== 'Escape') return;
   if (dossier.matches('.dialog-fallback[open]')) closeDossier();
   else if (document.querySelector('#inspection.dialog-fallback[open]')) location.hash = 'home';
